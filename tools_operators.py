@@ -220,38 +220,41 @@ class QUICKINFILL_OT_trim_thin(_OffsetToolBase, Operator):
 
 
 DENT_COLL = "Dent_L"     # Ashlarize's big stone damage meshes: the default Dent Meshes (the flat faces' dents)
+DENT_COLL_S = "Dent_S"   # ... and its small ones (a big flat face's small pass, Alex 2026-11-29)
 
 
-def _dent_collection(context):
-    """The Chip Meshes collection: the setting, else Ashlarize's Dent_S (its own pointer, this file, or
-    linked from Ashlarize's stone library file, the way Ashlarize links it). None when there is none."""
+def _dent_collection(context, small=False):
+    """The Chip Meshes collection: the setting, else Ashlarize's Dent_L (its own pointer, this file, or
+    linked from Ashlarize's stone library file, the way Ashlarize links it). small: Ashlarize's Dent_S the same
+    way (the setting is the large ones only). None when there is none."""
     s = context.scene.quick_infill_settings
-    if s.trim_edges_chip_meshes is not None:
+    if not small and s.trim_edges_chip_meshes is not None:
         return s.trim_edges_chip_meshes
+    name = DENT_COLL_S if small else DENT_COLL
     sp = getattr(context.scene, "stone_pack", None)
-    c = getattr(sp, "dent_lib", None) if sp is not None else None
+    c = getattr(sp, "dent_lib_s" if small else "dent_lib", None) if sp is not None else None
     if c is not None:
         return c
-    c = bpy.data.collections.get(DENT_COLL)
+    c = bpy.data.collections.get(name)
     if c is not None:
         return c
     path = getattr(sp, "library_path", "") if sp is not None else ""
     if path:
         try:
             with bpy.data.libraries.load(bpy.path.abspath(path), link=True) as (src, dst):
-                if DENT_COLL not in src.collections:
+                if name not in src.collections:
                     return None
-                dst.collections = [DENT_COLL]
+                dst.collections = [name]
             return dst.collections[0]
         except Exception as e:
             print("Quick Infill chip meshes:", e)
     return None
 
 
-def chip_meshes(context):
+def chip_meshes(context, small=False):
     """The Chip Meshes as [(V (n,3), F (k,3))] in Blender units (each object's scale applied, not its
-    place or turn: Z is out of the stone)."""
-    c = _dent_collection(context)
+    place or turn: Z is out of the stone). small: the small ones (Dent_S), [] when there are none."""
+    c = _dent_collection(context, small)
     if c is None:
         return []
     out = []
@@ -302,6 +305,8 @@ class QUICKINFILL_OT_trim_edges(_OffsetToolBase, Operator):
             self.report({'ERROR'}, "No mesh selected.")
             return None
         dents = chip_meshes(context)          # (the flat faces' dents; none found: the edges only)
+        dents_s = chip_meshes(context, small=True) if dents else []   # (a big flat face's small pass; none: Dent_L
+        #                                                                 made smaller)
         if not dents and float(s.trim_edges_chip_dents) > 0:
             self.report({'WARNING'}, "Trim Edges (Chip): no Dent Meshes found (Ashlarize's Dent_L): the flat "
                                      "faces get no dents")
@@ -347,7 +352,7 @@ class QUICKINFILL_OT_trim_edges(_OffsetToolBase, Operator):
             ii = {}
             out, tag = dent_trim(mesh, res, [], size, amount, STL_EXPORT_SCALE, cut_faces=cut, face_dents=dents,
                                  dent_size=dsize, dent_amount=damount, auto=auto, info=ii, cover=near.get(id(mesh)),
-                                 ground=low.get("z"))
+                                 ground=low.get("z"), face_dents_s=dents_s)
             if not tag:
                 return out
             # (Auto Detail: each island tagged with what it worked out, decimated already)
@@ -363,7 +368,9 @@ class QUICKINFILL_OT_trim_edges(_OffsetToolBase, Operator):
                              on_prepared=on_prepared, islands=False, process_min_jobs=CHIP_MIN_JOBS,
                              process_job=None if only_cut else
                              ("trim_edges_job", ("chip", [], size, amount, STL_EXPORT_SCALE, dents, dsize,
-                                                 damount, auto), lambda job: (near.get(id(job.src)), low.get("z"))))
+                                                 damount, auto),
+                              # (after the job's own cover and ground: chip_trim's face_dents_s)
+                              lambda job: (near.get(id(job.src)), low.get("z"), dents_s)))
 
     def _lean_round_setup(self, context, s):
         """Round: today's Round with fewer steps (trim_chip.lean_round): offsets, one decimate, an

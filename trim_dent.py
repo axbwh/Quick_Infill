@@ -1312,6 +1312,19 @@ DENT_EDGE = 1.0        # x a dent's half width: its centre is kept this far in f
 #                        footprint inside the face: at 0.25 a dent by the rim broke through the edge in a round scoop)
 DENT_BITE = (0.1, 0.2)     # x its width: how deep a dent bites into the flat face (the damage meshes only reach
 #                            0.03 BU under their origin: laid on the face as they are, most only scraped it)
+# Layered damage on big flat faces. Alex 2026-11-29: "right now top facing and large flat surface are too busy, a stone
+# such as the ones I have selected they need a couple (1-3) 2-3 times larger (but not deeper) stone damage applied as a
+# first stone damage pass, then 0-3 current large stone damage, and about the same amount of small stone damage" (a
+# 0.95 x 1.3 quoin top had 8 to 12 dents all of one size, spread evenly). The numbers and the rule MIRROR Ashlarize's
+# bake.py (WIDE_PATCH .. LAYER_L, patch_short, dent_plan): another repo, so they cannot be imported; keep them in step.
+WIDE_PATCH = 0.3          # BU2: a flat face this big gets the layered damage; smaller ones keep the Dents rate above
+WIDE_COUNT = (1, 3)       # first pass: this many wide dents ...
+WIDE_SCALE = (2.0, 3.0)   # ... a large dent's plan size (X, Y) times this; depth (Z) unchanged
+WIDE_FIT = 1.1            # ... and no wider than this share of the face's short side ...
+WIDE_LEAST = 1.5          # ... which must leave at least this much scale, or the face gets the old rate
+LAYER_L = (0, 3)          # then this many large dents, then about as many small ones (that number -1 .. +1)
+WIDE_APART = 0.8          # dents of one pass keep their centres this x (their two half widths) apart
+SMALL_OF_L = 0.35         # no small dent meshes (Dent_S): a large one this much smaller stands in
 
 
 def edge_pairs(F):
@@ -1504,10 +1517,53 @@ def covered_fn(cover, unit=1.0, ground=None):
     return covered
 
 
+def patch_short(P, n):
+    """The short side of a flat patch: points P (k x 3) on a plane with normal n, measured along the patch's own
+    principal directions in that plane. (Mirrors Ashlarize's bake.patch_short.)"""
+    P = np.asarray(P, float)
+    if len(P) < 3:
+        return 0.0
+    n = np.asarray(n, float) / max(float(np.linalg.norm(n)), 1e-12)
+    x = np.cross(n, [0.0, 0.0, 1.0] if abs(n[2]) < 0.9 else [1.0, 0.0, 0.0])
+    x /= max(float(np.linalg.norm(x)), 1e-12)
+    y = np.cross(n, x)
+    Q = np.stack([(P - P.mean(0)) @ x, (P - P.mean(0)) @ y], 1)
+    _w, E = np.linalg.eigh(Q.T @ Q)
+    return float(np.ptp(Q @ E, axis=0).min())
+
+
+def plan_width(shapes):
+    """A dent group's typical plan width (Blender units): the median of its meshes' larger X / Y extent. shapes:
+    [(V, F)]. (Mirrors Ashlarize's bake.plan_width.)"""
+    w = [max(float(np.ptp(np.asarray(V)[:, 0])), float(np.ptp(np.asarray(V)[:, 1]))) for V, _F in shapes if len(V)]
+    return float(np.median(w)) if w else 0.0
+
+
+def dent_layers(A, short, rng, w_l):
+    """The layered plan for one flat face (Ashlarize's bake.dent_plan, its big-face half): [(pass, plan scale)],
+    pass 0 wide (a large dent's plan x WIDE_SCALE, as deep as before), 1 large, 2 small; None when the face is too
+    small or too narrow (it keeps the Dents rate). A: area (BU2); short: its short side (BU); w_l: a large dent's
+    plan width (BU, at the Dent Size)."""
+    if A < WIDE_PATCH or w_l <= 0:
+        return None
+    k_fit = WIDE_FIT * short / w_l
+    if k_fit < WIDE_LEAST:
+        return None
+    plan = [(0, min(float(rng.uniform(*WIDE_SCALE)), k_fit))
+            for _ in range(int(rng.integers(WIDE_COUNT[0], WIDE_COUNT[1] + 1)))]
+    n_l = int(rng.integers(LAYER_L[0], LAYER_L[1] + 1))
+    n_s = max(0, n_l + int(rng.integers(-1, 2)))
+    return plan + [(1, 1.0)] * n_l + [(2, 1.0)] * n_s
+
+
 def place_dents(m, dents, size=DENT_SIZE, amount=DENT_AMOUNT, unit=1.0, seed=0, cut_faces=None, info=None, cover=None,
-                ground=None):
+                ground=None, dents_s=None):
     """Stone Damage's dents on the flat faces of m: [(V, F)] in the mesh's units. dents: [(V, F)] in Blender units,
-    Z out of the stone. cut_faces: only the flat faces marked cut (Only Cut Edges)."""
+    Z out of the stone (Dent_L); dents_s: the small ones (Dent_S), or None. cut_faces: only the flat faces marked cut
+    (Only Cut Edges). A flat face of WIDE_PATCH or more with room gets the layered damage (dent_layers): 1-3 wide
+    dents, 0-3 large, about as many small; a smaller one Dents per BU2 of large ones, as before.
+    info["dent_pass"] / ["dent_normal"]: per flat face dent returned, in order, its pass (0 wide, 1 large, 2 small, -1
+    the old rate) and its face's normal."""
     info = {} if info is None else info
     if not dents or amount <= 0:
         return []
@@ -1522,6 +1578,8 @@ def place_dents(m, dents, size=DENT_SIZE, amount=DENT_AMOUNT, unit=1.0, seed=0, 
     under = covered_fn(cover, unit)              # (under another stone only: what sends the damage to the sides)
     info["covered_skips"] = 0
     out = []
+    passes, normals = [], []
+    w_l = plan_width(dents) * float(size)       # (BU: a large dent's plan width at the Dent Size)
     for reg, n, A in regs:
         if cut_faces is not None:
             cf = np.asarray(cut_faces, bool)
@@ -1536,23 +1594,34 @@ def place_dents(m, dents, size=DENT_SIZE, amount=DENT_AMOUNT, unit=1.0, seed=0, 
         rim = np.array([k for k, c in ec.items() if c == 1], np.int64).reshape(-1, 2)
         if len(np.unique(rim)) < FLAT_OUTLINE:
             continue
-        k_n = int(rng.poisson(A / (unit * unit) * float(amount)))
         pw = ar[reg] / ar[reg].sum()
-        k_n = max(k_n, 1 if rng.random() < A / (unit * unit) * float(amount) else 0)
-        for _ in range(k_n):
-            dv, dt = dents[int(rng.integers(0, len(dents)))]
+
+        def put(group, small, k, placed, pas):
+            """One dent from group on this flat face: plan x k (X, Y; its depth that of the plain dent, k = 1),
+            small: x SMALL_OF_L (a large mesh standing in for a small one). placed: [(p, half)] of its own pass, kept
+            WIDE_APART from (None: no such rule, the old rate). Edge clearance and cover go by the plan it has."""
+            dv, dt = group[int(rng.integers(0, len(group)))]
             dv = np.asarray(dv, np.float64)
-            sc = float(size) * rng.uniform(*DENT_RANGE)
-            half = 0.5 * max(np.ptp(dv[:, 0]), np.ptp(dv[:, 1])) * sc * unit
+            sc = float(size) * rng.uniform(*DENT_RANGE) * small
+            half0 = 0.5 * max(np.ptp(dv[:, 0]), np.ptp(dv[:, 1])) * sc * unit     # (the plain dent's half width)
+            half = half0 * k
             for _try in range(24):
                 if _try and _try % 8 == 0:         # (a small face: a smaller dent, so it fits inside)
-                    sc *= 0.7
-                    half *= 0.7
+                    if k > 1.0:                    # (a wide one: less wide, as deep)
+                        k = max(1.0, k * 0.8)
+                        half = half0 * k
+                    else:
+                        sc *= 0.7
+                        half0 *= 0.7
+                        half *= 0.7
                 f = int(reg[rng.choice(len(reg), p=pw)])
                 r1, r2 = rng.random(), rng.random()
                 if r1 + r2 > 1:
                     r1, r2 = 1 - r1, 1 - r2
                 p = V[F[f, 0]] + r1 * (V[F[f, 1]] - V[F[f, 0]]) + r2 * (V[F[f, 2]] - V[F[f, 0]])
+                if placed is not None and any(float(np.linalg.norm(p - q)) < WIDE_APART * (h + half)
+                                              for q, h in placed):
+                    continue                       # (on top of one of its own pass)
                 if not len(rim):
                     break
                 A_, B_ = V[rim[:, 0]], V[rim[:, 1]]
@@ -1564,13 +1633,40 @@ def place_dents(m, dents, size=DENT_SIZE, amount=DENT_AMOUNT, unit=1.0, seed=0, 
                         continue
                     break
             else:
-                continue
+                return
             B = _frame(n, rng)
             s3 = sc * (1.0 + rng.uniform(-AXIS_JITTER, AXIS_JITTER, 3))
             own = max(-float(dv[:, 2].min()) * s3[2] * unit, 0.0)       # (how far it reaches under its origin)
-            bite = rng.uniform(*DENT_BITE) * 2.0 * half
+            bite = rng.uniform(*DENT_BITE) * 2.0 * half0               # (as deep as the plain dent, however wide)
+            s3[0] *= k
+            s3[1] *= k
             Vd = ((dv * s3) @ B.T) * unit + p - n * max(bite - own, 0.0)
             out.append((Vd.astype(np.float32), np.asarray(dt, np.int32)))
+            passes.append(pas)
+            normals.append(n)
+            if placed is not None:
+                placed.append((p, half))
+
+        A_bu = A / (unit * unit)
+        layers = None
+        if A_bu >= WIDE_PATCH:
+            short = patch_short(V[np.unique(F[reg])] / unit, n)
+            layers = dent_layers(A_bu, short, rng, w_l)
+        if layers is not None:
+            own_pass = {0: [], 1: [], 2: []}
+            for pas, k in layers:
+                if pas == 2:
+                    put(dents_s or dents, 1.0 if dents_s else SMALL_OF_L, 1.0, own_pass[2], 2)
+                else:
+                    put(dents, 1.0, k, own_pass[pas], pas)
+            continue
+        k_n = int(rng.poisson(A / (unit * unit) * float(amount)))
+        k_n = max(k_n, 1 if rng.random() < A / (unit * unit) * float(amount) else 0)
+        for _ in range(k_n):
+            put(dents, 1.0, 1.0, None, -1)
+    info["dent_pass"] = passes
+    info["dent_normal"] = normals
+    info["wide_dents"] = passes.count(0)
     flat = np.zeros(len(F), bool)
     for reg, _n, _A in regs:
         flat[reg] = True
@@ -1742,11 +1838,13 @@ def _holes(m):
 
 
 def dent_chip(mesh, dents, size=1.0, amount=AMOUNT, unit=1.0, seed=None, cut_faces=None, info=None,
-              face_dents=None, dent_size=DENT_SIZE, dent_amount=DENT_AMOUNT, auto=False, cover=None, ground=None):
+              face_dents=None, dent_size=DENT_SIZE, dent_amount=DENT_AMOUNT, auto=False, cover=None, ground=None,
+              face_dents_s=None):
     """mesh worked over (a new mesh; the input is kept): Carve's chisel strokes on its sharp edges and corners
     (size: x Carve's Standard chisel, amount: strokes per BU of edge), Stone Damage's dents on its flat faces
     (face_dents: [(V, F)] in Blender units, Z out of the stone; dent_size: x their own size; dent_amount: per
-    BU^2). dents (the old chip meshes on the edges) is no longer used: kept for old callers."""
+    BU^2; face_dents_s: the small ones (Dent_S) for a big face's small pass, None: the big ones made smaller).
+    dents (the old chip meshes on the edges) is no longer used: kept for old callers."""
     mm, mn = _ml()
     info = {} if info is None else info
     t0 = time.perf_counter()
@@ -1755,7 +1853,8 @@ def dent_chip(mesh, dents, size=1.0, amount=AMOUNT, unit=1.0, seed=None, cut_fac
     if seed is None:
         seed = _seed_of(mn.getNumpyVerts(m))
     cuts = place_strokes(m, size, amount, unit, seed, cut_faces, info, auto)
-    cuts += place_dents(m, face_dents or [], dent_size, dent_amount, unit, seed, cut_faces, info, cover, ground)
+    cuts += place_dents(m, face_dents or [], dent_size, dent_amount, unit, seed, cut_faces, info, cover, ground,
+                        face_dents_s or None)
     info.pop("_flat", None)
     info["place_s"] = time.perf_counter() - t0
     if not cuts:
@@ -1834,7 +1933,8 @@ def _joined(meshes):
 
 
 def dent_trim(mesh, res, dents, size=1.0, amount=AMOUNT, unit=1.0, cut_faces=None, info=None,
-              face_dents=None, dent_size=DENT_SIZE, dent_amount=DENT_AMOUNT, auto=False, cover=None, ground=None):
+              face_dents=None, dent_size=DENT_SIZE, dent_amount=DENT_AMOUNT, auto=False, cover=None, ground=None,
+              face_dents_s=None):
     """The Chip method of Trim Edges, the way the operator runs it, island by island (cover: the other stones of the
     run near this one, [(V, F)] or meshes: no dent where one of them, or another island of this mesh, lies over it): each loose part gets its own
     strokes and dents, its own detail (auto: detail_tag) and its own Trim Thin, then they are put back together side by
@@ -1862,7 +1962,8 @@ def dent_trim(mesh, res, dents, size=1.0, amount=AMOUNT, unit=1.0, cut_faces=Non
             cf = cf[idx[idx < len(cf)]] if len(cf) else None
         cov = cover_of(m, list(cover or []) + [o for j, (o, _i) in enumerate(isl) if j != k], unit)
         chipped = dent_chip(m, dents, size, amount, unit, cut_faces=cf, info=ii, face_dents=face_dents,
-                            dent_size=dent_size, dent_amount=dent_amount, auto=auto, cover=cov, ground=ground)
+                            dent_size=dent_size, dent_amount=dent_amount, auto=auto, cover=cov, ground=ground,
+                            face_dents_s=face_dents_s)
         try:
             got = trim_thin(chipped, r)[0]
             if auto:                         # (as far as DEC_TOL allows: no face target)

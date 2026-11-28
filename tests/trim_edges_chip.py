@@ -160,16 +160,22 @@ def box_mesh(lo, hi):
 slab, block = box_mesh((0, 0, 0), (2.0, 2.0, 0.4)), box_mesh((0.5, 0.5, 0.42), (1.5, 1.5, 1.4))
 fd = tops.chip_meshes(bpy.context)
 under = {}
+# (six seeds together: since 2026-11-29 a big top takes a few layered dents, not 60, and one seed may put none in the
+# middle)
 for label, cov in (("alone", None), ("under a block", td.cover_of(slab, [block], 10.0))):
-    ic = {}
-    got = td.place_dents(slab, fd, 0.5, 16.0, 10.0, seed=3, info=ic, cover=cov)
-    cen = np.array([np.asarray(v_).mean(0) / 10.0 for v_, _f in got]).reshape(-1, 3)
-    top = cen[cen[:, 2] > 0.3] if len(cen) else cen
-    under[label] = (len(top), int(((top[:, 0] > 0.5) & (top[:, 0] < 1.5) & (top[:, 1] > 0.5) & (top[:, 1] < 1.5)).sum()),
-                    ic.get("covered_skips", 0))
+    tot = [0, 0, 0]
+    for sd in range(3, 9):
+        ic = {}
+        got = td.place_dents(slab, fd, 0.5, 16.0, 10.0, seed=sd, info=ic, cover=cov)
+        cen = np.array([np.asarray(v_).mean(0) / 10.0 for v_, _f in got]).reshape(-1, 3)
+        top = cen[cen[:, 2] > 0.3] if len(cen) else cen
+        tot[0] += len(top)
+        tot[1] += int(((top[:, 0] > 0.5) & (top[:, 0] < 1.5) & (top[:, 1] > 0.5) & (top[:, 1] < 1.5)).sum())
+        tot[2] += ic.get("covered_skips", 0)
+    under[label] = tuple(tot)
 check(under["alone"][1] > 0 and under["under a block"][1] == 0 and under["under a block"][0] > 0
       and under["under a block"][2] > 0,
-      "hidden faces: a slab's top alone takes %d dents (%d where the block would stand); with the block on it %d, "
+      "hidden faces (6 seeds): a slab's top alone takes %d dents (%d where the block would stand); with the block on it %d, "
       "none under the block (%d spots skipped)" % (under["alone"][0], under["alone"][1], under["under a block"][0],
                                                    under["under a block"][2]))
 # Alex 2026-11-23 "bottom faces should count as obscured": the slab's underside, on the ground, takes no dents
@@ -183,6 +189,47 @@ for label, gz in (("off the ground", None), ("on the ground", 0.0)):
 check(bot["off the ground"][0] > 0 and bot["on the ground"][0] == 0 and bot["on the ground"][1] > 0,
       "bottom faces: the slab's underside takes %d dents with no ground given, %d on the ground (%d dents elsewhere)"
       % (bot["off the ground"][0], bot["on the ground"][0], bot["on the ground"][1]))
+# Alex 2026-11-29 "top facing and large flat surface are too busy ... a couple (1-3) 2-3 times larger (but not deeper)
+# stone damage ... as a first stone damage pass, then 0-3 current large stone damage, and about the same amount of small":
+# a 1 x 1.3 x 0.5 slab's top takes 1-3 wide dents (plan 2-3x a plain one, no deeper), at most 3 + 3 + 4 in all.
+# The plain dents to compare with: a 0.4 cube's top (0.16 BU2, under WIDE_PATCH: the old rate).
+fs = tops.chip_meshes(bpy.context, small=True)
+print("NOTE small dent meshes (Dent_S): %d" % len(fs))
+quoin, cube = box_mesh((0, 0, 0), (1.0, 1.3, 0.5)), box_mesh((0, 0, 0), (0.4, 0.4, 0.4))
+
+
+def top_dents(mesh, z_top, sd, small):
+    ic = {}
+    got = td.place_dents(mesh, fd, 0.5, 16.0, 10.0, seed=sd, info=ic, dents_s=small)
+    res_ = []
+    for (v_, _f), pas, nn in zip(got, ic["dent_pass"], ic["dent_normal"]):
+        v_ = np.asarray(v_, float) / 10.0
+        if nn[2] > 0.9:                                     # (a dent on the top face)
+            res_.append((pas, max(np.ptp(v_[:, 0]), np.ptp(v_[:, 1])), z_top - float(v_[:, 2].min())))
+    return res_
+
+
+plain = [d_ for sd in range(12) for d_ in top_dents(cube, 0.4, sd, fs)]
+wide, n_top, n_wide = [], [], []
+for sd in range(12):
+    got = top_dents(quoin, 0.5, sd, fs)
+    n_top.append(len(got))
+    n_wide.append(sum(1 for d_ in got if d_[0] == 0))
+    wide += [d_ for d_ in got if d_[0] == 0]
+    plain += [d_ for d_ in got if d_[0] == 1]               # (its plain large ones: the same face, full size)
+p_plan = float(np.median([d_[1] for d_ in plain])) if plain else 0.0
+p_deep = max([d_[2] for d_ in plain]) if plain else 0.0
+ratio = [d_[1] / p_plan for d_ in wide] if p_plan else [0.0]
+check(len(plain) > 0 and all(1 <= k_ <= 3 for k_ in n_wide) and all(k_ <= 10 for k_ in n_top)
+      and 1.8 <= float(np.median(ratio)) <= 3.2 and max(d_[2] for d_ in wide) <= p_deep * 1.05,
+      "layered damage: a 1 x 1.3 slab's top, 12 seeds: %s wide dents, %s dents in all (<= 10); wide plan %.2f-%.2f x a "
+      "plain dent's (median %.2f, plain %.3f BU); wide depth max %.3f BU vs plain max %.3f BU"
+      % (n_wide, n_top, min(ratio), max(ratio), float(np.median(ratio)), p_plan, max(d_[2] for d_ in wide), p_deep))
+# no Dent_S: the small pass takes Dent_L at SMALL_OF_L
+got_ = [d_ for sd in range(12) for d_ in top_dents(quoin, 0.5, sd, None) if d_[0] == 2]
+check(not got_ or float(np.median([d_[1] for d_ in got_])) < 0.6 * p_plan,
+      "layered damage without Dent_S: %d small dents from Dent_L made smaller (median plan %.3f BU vs plain %.3f)"
+      % (len(got_), float(np.median([d_[1] for d_ in got_])) if got_ else 0.0, p_plan))
 # Auto Detail is worked out once per stone: by Chip itself, island by island, not by the pipeline as well
 calls = []
 _dt = td.detail_tag

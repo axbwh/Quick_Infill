@@ -98,15 +98,15 @@ def trim_thin(mesh, res):
 
 
 def chip_trim(mesh, res, dents, size, amount, unit, face_dents=None, dent_size=None, dent_amount=None, auto=False,
-              cover=None, ground=None):
+              cover=None, ground=None, face_dents_s=None):
     """Trim Edges, Chip: chisel strokes on the sharp edges, dents on the flat faces (trim_dent), then Trim Thin.
-    (mesh, None)."""
+    (mesh, None). face_dents_s: the small dent meshes (Dent_S), after the job's own cover and ground."""
     from . import trim_dent as td
     info = {}
     out, tag = td.dent_trim(mesh, res, dents, size, amount, unit, face_dents=face_dents,
                             dent_size=td.DENT_SIZE if dent_size is None else dent_size,
                             dent_amount=td.DENT_AMOUNT if dent_amount is None else dent_amount, auto=auto, info=info,
-                            cover=cover, ground=ground)
+                            cover=cover, ground=ground, face_dents_s=face_dents_s)
     if auto and info.get("decimated"):
         return out, {"tag": tag, "decimated": True, "face_tags": info.get("face_tags")}
     return out, tag

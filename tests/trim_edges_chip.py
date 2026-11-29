@@ -221,7 +221,7 @@ p_plan = float(np.median([d_[1] for d_ in plain])) if plain else 0.0
 p_deep = max([d_[2] for d_ in plain]) if plain else 0.0
 ratio = [d_[1] / p_plan for d_ in wide] if p_plan else [0.0]
 check(len(plain) > 0 and all(1 <= k_ <= 3 for k_ in n_wide) and all(k_ <= 10 for k_ in n_top)
-      and 1.8 <= float(np.median(ratio)) <= 3.2 and max(d_[2] for d_ in wide) <= p_deep * 1.05,
+      and td.WIDE_SCALE[0] * 0.9 <= float(np.median(ratio)) <= td.WIDE_SCALE[1] * 1.07 and max(d_[2] for d_ in wide) <= p_deep * 1.05,
       "layered damage: a 1 x 1.3 slab's top, 12 seeds: %s wide dents, %s dents in all (<= 10); wide plan %.2f-%.2f x a "
       "plain dent's (median %.2f, plain %.3f BU); wide depth max %.3f BU vs plain max %.3f BU"
       % (n_wide, n_top, min(ratio), max(ratio), float(np.median(ratio)), p_plan, max(d_[2] for d_ in wide), p_deep))

@@ -1319,8 +1319,13 @@ DENT_BITE = (0.1, 0.2)     # x its width: how deep a dent bites into the flat fa
 # bake.py (WIDE_PATCH .. LAYER_L, patch_short, dent_plan): another repo, so they cannot be imported; keep them in step.
 WIDE_PATCH = 0.3          # BU2: a flat face this big gets the layered damage; smaller ones keep the Dents rate above
 WIDE_COUNT = (1, 3)       # first pass: this many wide dents ...
-WIDE_SCALE = (2.0, 3.0)   # ... a large dent's plan size (X, Y) times this; depth (Z) unchanged
-WIDE_FIT = 1.1            # ... and no wider than this share of the face's short side ...
+WIDE_SCALE = (3.0, 4.5)   # ... a large dent's plan size (X, Y) times this; depth (Z) unchanged
+#                           (Alex 2026-11-29, later: "the stone damage should be even bigger on the first pass"; was 2-3)
+WIDE_FIT = 1.6            # ... and no wider than this share of the face's short side ... (was 1.1)
+WIDE_EDGE = 0.3           # x a WIDE dent's half width: its centre this far in from the face's outline (DENT_EDGE, 1.0,
+#                           for the others), so it may run off the face's edge: kept wholly inside, a wide dent on a
+#                           face 0.8 across was shrunk back to about 2x or dropped, whatever WIDE_SCALE said (measured on
+#                           Alex's floor stone, 2026-11-29: 3-4.5x with the old clearance cut no bigger than 2-3x)
 WIDE_LEAST = 1.5          # ... which must leave at least this much scale, or the face gets the old rate
 LAYER_L = (0, 3)          # then this many large dents, then about as many small ones (that number -1 .. +1)
 WIDE_APART = 0.8          # dents of one pass keep their centres this x (their two half widths) apart
@@ -1627,7 +1632,7 @@ def place_dents(m, dents, size=DENT_SIZE, amount=DENT_AMOUNT, unit=1.0, seed=0, 
                 A_, B_ = V[rim[:, 0]], V[rim[:, 1]]
                 d = B_ - A_
                 t = np.clip(((p - A_) * d).sum(1) / np.maximum((d * d).sum(1), 1e-24), 0, 1)
-                if float(np.linalg.norm(A_ + d * t[:, None] - p, axis=1).min()) >= DENT_EDGE * half:
+                if float(np.linalg.norm(A_ + d * t[:, None] - p, axis=1).min()) >= (WIDE_EDGE if pas == 0 else DENT_EDGE) * half:
                     if covered(p, half, n):          # (under the next stone, or on the ground: not here)
                         info["covered_skips"] += 1 if under(p, half) else 0
                         continue

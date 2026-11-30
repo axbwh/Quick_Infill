@@ -597,6 +597,8 @@ def run_spacing(pieces, cap):
     run; near the corners it shares with them that is small, so the median, not the least), at most cap. Looked up in a
     grid of cap-sized cells, so only nearby edges are compared (the leafy parts have thousands)."""
     pts = [np.asarray(P, np.float64) for P, _l, _r, _i in pieces]
+    if not pts:                              # (no runs: no spacings)
+        return np.zeros(0)
     allp = np.concatenate(pts)
     lab = np.concatenate([np.full(len(P), r) for r, P in enumerate(pts)])
     # (runs that share a vertex are one edge going on round a bend, or the edges of one corner: not "the next edge")
@@ -1029,13 +1031,15 @@ def place_strokes(m, size=1.0, amount=AMOUNT, unit=1.0, seed=0, cut_faces=None, 
     k_size = size_depth(th_med)
     info["size_depth"] = round(k_size, 3)
     k_corner = 1.0 - CORNER_THICK_CUT * thick_share(k_size)   # (a big stone's corner chips: shallower)
+    # (no sharp edge at all, e.g. a board scraped bevel to bevel along every edge: nothing to chip. Checked before the
+    # spacing, which has no runs to measure then: "need at least one array to concatenate", Alex 2026-11-30)
+    if not len(pieces) or lens.sum() <= 0:
+        return []
     SP = run_spacing(pieces, AUTO_RANGE[1] * unit / SPACING_SHARE) if auto else None
     vrun = {}                                # vertex -> the runs that end there (the corners' chisel)
     for r, (_P, _l, _r, I) in enumerate(pieces):
         for v in (int(I[0]), int(I[-1])):
             vrun.setdefault(v, []).append(r)
-    if not len(pieces) or lens.sum() <= 0:
-        return []
     total = float(lens.sum()) / unit
     info["edge_length"] = total
     out = []

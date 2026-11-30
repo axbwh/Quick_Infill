@@ -191,7 +191,8 @@ class QuickInfillSettings(PropertyGroup):
             ("CHIP", "Chip", "Work the stone over the way Ashlarize's brushes do by hand.\n"
                              "Its sharp edges and corners get short chisel strokes (Carve's wedge), its flat faces "
                              "(a boolean's cuts) get stone damage dents (Dent_L). All cut with one boolean, then "
-                             "Trim Thin takes off what got too thin"),
+                             "Trim Thin takes off what got too thin. A tiny loose sliver (under 1% of the "
+                             "biggest part's area) is deleted"),
         ],
         default="ROUND",
     )

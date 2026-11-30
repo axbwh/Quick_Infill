@@ -1926,6 +1926,25 @@ def islands_of(mesh):
     return out or [(m, np.arange(len(F)))]
 
 
+SLIVER_SHARE = 0.01    # a loose part whose surface is under this share of the object's biggest part is a sliver and is
+#                        deleted (Alex 2026-12-01: a scrape cut left a ~72-face loose sliver inside a plank's mesh; Trim
+#                        Edges should remove it). 1% of the area is about a tenth of the size across: far below any stone
+#                        or pebble that belongs beside the main one (a pebble half the stone's size keeps ~25%)
+
+
+def drop_slivers(isl, info=None):
+    """The islands (islands_of) without the slivers: a part whose area (meshlib Mesh.area) is under SLIVER_SHARE of the
+    biggest part's. The biggest part always stays; one island: nothing to compare, kept. info["slivers"]: how many went."""
+    if len(isl) <= 1:
+        return isl
+    areas = [float(m.area()) for m, _idx in isl]
+    lim = SLIVER_SHARE * max(areas)
+    out = [p for p, a in zip(isl, areas) if a >= lim]
+    if info is not None:
+        info["slivers"] = len(isl) - len(out)
+    return out
+
+
 def _joined(meshes):
     mm, mn = _ml()
     if len(meshes) == 1:
@@ -1947,13 +1966,13 @@ def dent_trim(mesh, res, dents, size=1.0, amount=AMOUNT, unit=1.0, cut_faces=Non
     """The Chip method of Trim Edges, the way the operator runs it, island by island (cover: the other stones of the
     run near this one, [(V, F)] or meshes: no dent where one of them, or another island of this mesh, lies over it): each loose part gets its own
     strokes and dents, its own detail (auto: detail_tag) and its own Trim Thin, then they are put back together side by
-    side (nothing merged). (mesh, tag): tag None, or with auto the finest resolution any island needed (the object is
+    side (nothing merged). A tiny loose sliver (drop_slivers: under SLIVER_SHARE of the biggest part's area) is deleted. (mesh, tag): tag None, or with auto the finest resolution any island needed (the object is
     tagged with it in place of its own tag). Raises MeshCollapsedError when Trim Thin leaves nothing of any island."""
     from .trim_round import trim_thin
     from .offset_utils import MeshCollapsedError
     info = {} if info is None else info
     parts, tags, ftags = [], [], []
-    isl = islands_of(mesh)
+    isl = drop_slivers(islands_of(mesh), info)   # (tiny loose slivers are deleted, not chipped)
     info["islands"] = len(isl)
     if ground is None:                       # (worked alone: its own lowest point is what it stands on)
         _mm, _mn = _ml()

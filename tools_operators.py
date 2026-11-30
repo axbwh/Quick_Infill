@@ -277,7 +277,8 @@ class QUICKINFILL_OT_trim_edges(_OffsetToolBase, Operator):
     bl_description = ("Take the thin, sharp edges off the selected meshes.\n"
                       "Round (default): rounds them off as the old Trim Edges did, about 5 times faster; a stone "
                       "too small for the Stone resolution is trimmed at Detail instead and tagged Detail. "
-                      "Chip: stone damage meshes knock chips off the sharp edges and corners, then Trim Thin")
+                      "Chip: stone damage meshes knock chips off the sharp edges and corners, then Trim Thin; a tiny "
+                      "loose sliver (under 1% of the biggest part's area) is deleted")
     suffix, label = "_TrimEdges", "Trim Edges"
     est_cost, est_grow = ToolCost(offsets=3, decimates=2, booleans=1), 2.0
     delete_collapsed = True

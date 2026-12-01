@@ -22,6 +22,8 @@ NARROW_BELOW = 380
 # The tab title's swatch: the theme's strip colours (Alex's palette, as Quick Tools and Ashlarize use)
 TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
 
+TRIM_EDGES_ICON = 'MOD_BOOLEAN'
+
 # Quick access, top to bottom: (operator, icon), and a group's small header as a string (Alex 2026-12-01:
 # "have a header bool, trim, scoop ... and 2D for the create outline"). Each button's tooltip is its operator's.
 QUICK = (
@@ -31,7 +33,7 @@ QUICK = (
     ("quick_infill.voxel_diff", 'SELECT_DIFFERENCE'),
     "Trim",
     ("quick_infill.trim_thin", 'MOD_WARP'),
-    ("quick_infill.trim_edges", 'MOD_BOOLEAN'),
+    ("quick_infill.trim_edges", TRIM_EDGES_ICON),
     "Scoop",
     ("quick_infill.fix_undercuts", 'MOD_SMOOTH'),
     ("quick_infill.fix_undercuts_from_view", 'HIDE_OFF'),
@@ -59,13 +61,17 @@ def suffixed(layout, s, attr, label, suffix):
     split.label(text=suffix)
 
 
-def heading(col, text, first=False, gear=None):
+def heading(col, text, first=False, gear=None, icon='NONE'):
     """A section: a line (except the first), its name greyed, then an aligned column.
     gear: (data, bool property): a gear at the right of the name that shows or hides more options."""
     if not first:
         col.separator(factor=0.6)
         col.separator(type='LINE')
     row = col.row()
+    if icon != 'NONE':                       # the icon at full strength, as the tab title's swatch
+        ic = row.row()
+        ic.ui_units_x = 1.0
+        ic.label(text="", icon=icon)
     sub = row.row()
     sub.active = False
     sub.label(text=text)
@@ -204,7 +210,7 @@ def draw_offset(col, context, s):
                 tile(row, *cell, wrap=narrow)
         c.separator(factor=0.5)
 
-    c = heading(col, "Trim Edges")
+    c = heading(col, "Trim Edges", icon=TRIM_EDGES_ICON)      # (its quick-access button's icon, Alex 2026-12-01)
     c.row(align=True).prop(s, "trim_edges_method", expand=True)
     if s.trim_edges_method == 'CHIP':
         row = grid(c, 1 if is_narrow(context) else 2)

@@ -158,6 +158,7 @@ s.show_job_options = False
 ops = [e[1] for e in log if e[0] == "op"]
 check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
+check(("label", "", sb.TRIM_EDGES_ICON) in log and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Grow then Shrink / Shrink then Grow (Blender units; Quick Infill reads 1 unit as 10 mm) ----

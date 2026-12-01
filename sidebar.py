@@ -23,6 +23,8 @@ NARROW_BELOW = 380
 TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
 
 TRIM_EDGES_ICON = 'MOD_BOOLEAN'
+# The presets, coarsest first (Coarse added 2026-12-01)
+PRESET_ORDER = ['COARSE'] + [k for k in OFFSET_PRESETS if k != 'COARSE']
 
 # Quick access, top to bottom: (operator, icon), and a group's small header as a string (Alex 2026-12-01:
 # "have a header bool, trim, scoop ... and 2D for the create outline"). Each button's tooltip is its operator's.
@@ -154,9 +156,9 @@ def draw_top(col, s, narrow=False):
         else:
             suffixed(c, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
     c = heading(col, "Presets", first=not s.show_job_options, gear=(s, "show_job_options"))
-    row = c.row(align=True)
+    row = grid(c, 3) if narrow else c.row(align=True)        # (narrow: five do not fit on one line)
     active = get_active_offset_preset(s)
-    for key in OFFSET_PRESETS:
+    for key in PRESET_ORDER:
         row.operator("quick_infill.offset_preset", text=key.title(), depress=(active == key)).preset_name = key
     c.separator(factor=0.5)
     c.prop(s, "shared_voxel_size", text="Voxel Size")

@@ -23,13 +23,14 @@ OFFSET_PRESETS = {
     'DETAIL': {"voxel": 0.05, "distance": 0.3, "x": 0.4, "ratio": 0.03},
     'FINE': {"voxel": 0.03, "distance": 0.2, "x": 0.25, "ratio": 0.02},
     'MINI': {"voxel": 0.025, "distance": 0.2, "x": 0.25, "ratio": 0.04},
+    # Alex 2026-12-01: "a coarse preset ... 0.25, ratio 0.03, distance 0.2" (last, so the tag indices stay)
+    'COARSE': {"voxel": 0.25, "distance": 0.2, "x": 0.25, "ratio": 0.03},
 }
 
 # Resolution tags: (voxel size, decimation ratio). Order defines the tag index
 # stored in the per-face "qi_res_tag" attribute; COARSE is last so existing
 # stored indices for Stone/Detail/Fine/Mini stay valid.
-RESOLUTION_PRESETS = {k: (v["voxel"], v["ratio"]) for k, v in OFFSET_PRESETS.items()}
-RESOLUTION_PRESETS['COARSE'] = (0.2, 0.01)
+RESOLUTION_PRESETS = {k: (v["voxel"], v["ratio"]) for k, v in OFFSET_PRESETS.items()}   # (Coarse was 0.2, 0.01)
 RESOLUTION_TAG_ORDER = list(RESOLUTION_PRESETS.keys())
 
 # Voxel sizes above this are always bucketed as Coarse.

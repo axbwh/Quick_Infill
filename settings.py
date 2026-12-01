@@ -166,7 +166,8 @@ class QuickInfillSettings(PropertyGroup):
     # Kept for files saved by older versions; the highlighted preset is computed when drawn.
     active_offset_preset: EnumProperty(
         name="Active Offset Preset",
-        items=[("NONE", "None", ""), ("STONE", "Stone", ""), ("DETAIL", "Detail", ""), ("FINE", "Fine", ""), ("MINI", "Mini", "")],
+        items=[("NONE", "None", ""), ("STONE", "Stone", ""), ("DETAIL", "Detail", ""), ("FINE", "Fine", ""), ("MINI", "Mini", ""),
+               ("COARSE", "Coarse", "")],
         default="STONE", options={'HIDDEN'},
     )
 

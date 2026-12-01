@@ -160,6 +160,14 @@ check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
 check(("label", "", sb.TRIM_EDGES_ICON) in log and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
 check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim"], "Offset grid: Fill, Clean, Trim (Thin) under Grow, Shrink, Remesh")
+bpy.ops.quick_infill.offset_preset(preset_name='COARSE')
+from importlib import import_module as _im
+_st = _im(os.path.basename(PKG_DIR) + ".settings")
+check(abs(s.shared_voxel_size - 0.25) < 1e-6 and abs(s.decimation_ratio - 0.03) < 1e-6 and abs(s.distance - 0.2) < 1e-6
+      and _st.get_active_offset_preset(s) == 'COARSE',
+      "Coarse preset: voxel 0.25, ratio 0.03, distance 0.2, lit (%.3f, %.3f, %.3f)" % (s.shared_voxel_size,
+                                                                                       s.decimation_ratio, s.distance))
+bpy.ops.quick_infill.offset_preset(preset_name='STONE')
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Fill / Clean (Blender units; Quick Infill reads 1 unit as 10 mm) ----

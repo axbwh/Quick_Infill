@@ -38,7 +38,8 @@ class QUICKINFILL_OT_offset_preset(Operator):
     )
 
     _WHAT = {'STONE': "Normal stone resolution", 'DETAIL': "Finer, for small or thin parts like roof tiles",
-             'FINE': "Finer still", 'MINI': "Very fine, for miniature detail"}
+             'FINE': "Finer still", 'MINI': "Very fine, for miniature detail",
+             'COARSE': "Coarse and fast, for large plain parts"}
 
     @classmethod
     def description(cls, context, properties):

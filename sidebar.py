@@ -42,8 +42,8 @@ QUICK = (
 OFFSET_GRID = (
     (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT'),
      ("quick_infill.remesh", "Remesh", 'ALIASED')),
-    (("quick_infill.grow_shrink", "Grow then Shrink", 'AUTOMERGE_ON'),
-     ("quick_infill.shrink_grow", "Shrink then Grow", 'SMOOTHCURVE')),
+    (("quick_infill.grow_shrink", "Grow then Shrink", 'PROP_CON'),
+     ("quick_infill.shrink_grow", "Shrink then Grow", 'PROP_OFF')),
 )
 
 

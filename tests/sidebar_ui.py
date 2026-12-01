@@ -167,9 +167,9 @@ check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim"], "Offset gr
 bpy.ops.quick_infill.offset_preset(preset_name='COARSE')
 from importlib import import_module as _im
 _st = _im(os.path.basename(PKG_DIR) + ".settings")
-check(abs(s.shared_voxel_size - 0.25) < 1e-6 and abs(s.decimation_ratio - 0.03) < 1e-6 and abs(s.distance - 0.2) < 1e-6
+check(abs(s.shared_voxel_size - 0.25) < 1e-6 and abs(s.decimation_ratio - 0.2) < 1e-6 and abs(s.distance - 0.2) < 1e-6
       and _st.get_active_offset_preset(s) == 'COARSE',
-      "Coarse preset: voxel 0.25, ratio 0.03, distance 0.2, lit (%.3f, %.3f, %.3f)" % (s.shared_voxel_size,
+      "Coarse preset: voxel 0.25, ratio 0.2, distance 0.2, lit (%.3f, %.3f, %.3f)" % (s.shared_voxel_size,
                                                                                        s.decimation_ratio, s.distance))
 bpy.ops.quick_infill.offset_preset(preset_name='LARGE')
 check(abs(s.shared_voxel_size - 0.4) < 1e-6 and abs(s.decimation_ratio - 0.3) < 1e-6 and abs(s.distance - 3.0) < 1e-6

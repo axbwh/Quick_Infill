@@ -126,6 +126,9 @@ for tab in ('OFFSET', 'SUPPORT', 'INFILL'):
         s.show_remove_scoop = True
         check_tab(tab)
         check("quick_infill.shrink_from_view" in ops, "Support: Shrink from View")
+        s.undercut_smart = True
+        _sp = {e[1][1] for e in drawn('SUPPORT') if e[0] == "prop"}
+        check("undercut_floor" not in _sp, "Support: no Floor (it is Smart Scoop's, in Ashlarize)")
     if tab == 'INFILL':
         check("quick_infill.heal_cavity" in ops and "quick_infill.print_check" in ops
               and "quick_infill.make_manifold" in ops, "Infill: Cavity Infill and Print Check")

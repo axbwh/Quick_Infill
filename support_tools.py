@@ -518,14 +518,9 @@ class QUICKINFILL_OT_stringing_preset(Operator):
 
 
 def draw_support_tools(layout, context):
+    """The Support tab of the sidebar."""
     s = context.scene.quick_infill_settings
-    box = layout.column(align=True).box()
-    icon = 'DOWNARROW_HLT' if s.show_support_tools else 'RIGHTARROW'
-    box.row().prop(s, "show_support_tools", text="Support Tools", icon=icon, emboss=False)
-    if not s.show_support_tools:
-        return
-
-    col = box.column(align=True)
+    col = layout.column(align=True)
 
     def prop_with_suffix(attr, label, suffix):
         split = col.split(factor=0.9, align=True)
@@ -535,7 +530,6 @@ def draw_support_tools(layout, context):
         c.prop(s, attr, text=label)
         split.label(text=suffix)
 
-    col.separator()
     col.label(text="Directions:")
     for row_props in (("dir_xneg_ypos", "dir_y_pos", "dir_xpos_ypos"),
                       ("dir_x_neg", "dir_z", "dir_x_pos"),

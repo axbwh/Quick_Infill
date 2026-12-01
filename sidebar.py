@@ -1,0 +1,264 @@
+"""The Quick Infill sidebar (Alex 2026-12-01: "redo the tabs on quick infill ... like Ashlarize with
+the icons on the side").
+
+On the left a thin column: the three tabs (Offset, Support, Infill), then the quick-access tools.
+On the right the presets and Auto Decimation, always there, then the open tab. Ask Before Jobs is
+in the gear on the panel's title. The same pattern as Ashlarize's sidebar; Quick Infill does not
+import Ashlarize.
+"""
+
+import bpy
+from bpy.types import Panel
+
+from . import support_tools, print_check_ops
+from .offset_utils import OFFSET_PRESETS
+from .settings import get_active_offset_preset, get_active_building_preset
+
+SIDE_UNITS = 1.7               # width of the icon column, in UI units (as Ashlarize's)
+
+# The tab title's swatch: the theme's strip colours (Alex's palette, as Quick Tools and Ashlarize use)
+TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
+
+# Quick access, top to bottom: (operator, icon); None is a gap. Each button's tooltip is its operator's.
+QUICK = (
+    ("quick_infill.voxel_intersect", 'SELECT_INTERSECT'),
+    ("quick_infill.voxel_union", 'SELECT_EXTEND'),
+    ("quick_infill.voxel_diff", 'SELECT_DIFFERENCE'),
+    None,
+    ("quick_infill.trim_thin", 'MOD_WARP'),
+    ("quick_infill.trim_edges", 'MOD_BOOLEAN'),
+    None,
+    ("quick_infill.fix_undercuts", 'MOD_SMOOTH'),
+    ("quick_infill.fix_undercuts_from_view", 'HIDE_OFF'),
+    None,
+    ("quick_infill.create_outline", 'MESH_PLANE'),
+)
+
+# The Offset tab's grid, two by two: (operator, name, icon)
+OFFSET_GRID = (
+    (("quick_infill.grow", "Grow", 'PROP_CON'), ("quick_infill.shrink", "Shrink", 'PROP_OFF')),
+    (("quick_infill.grow_shrink", "Grow & Shrink", 'AUTOMERGE_ON'),
+     ("quick_infill.shrink_grow", "Shrink & Grow", 'SMOOTHCURVE')),
+)
+
+
+def suffixed(layout, s, attr, label, suffix):
+    """A field with its unit after it."""
+    split = layout.split(factor=0.9, align=True)
+    c = split.column(align=True)
+    c.use_property_split = False
+    c.use_property_decorate = False
+    c.prop(s, attr, text=label)
+    split.label(text=suffix)
+
+
+def heading(col, text, first=False):
+    """A section: a line (except the first), its name greyed, then an aligned column."""
+    if not first:
+        col.separator(factor=0.6)
+        col.separator(type='LINE')
+    row = col.row()
+    row.active = False
+    row.label(text=text)
+    return col.column(align=True)
+
+
+def tile(layout, op, text, icon):
+    """A tile: a wide icon button with its name under it (the same operator), as Ashlarize's
+    Walls / Floor / Roof / Repack."""
+    col = layout.column(align=True)
+    top = col.column(align=True)
+    top.scale_y = 1.5
+    top.operator(op, text="", icon=icon)
+    col.operator(op, text=text, emboss=False)
+    return col
+
+
+def draw_side(col, s):
+    """The tab icons, then the quick-access tools."""
+    c = col.column(align=True)
+    c.scale_y = 1.5
+    c.prop(s, "sidebar_tab", expand=True, icon_only=True)
+    col.separator(factor=0.6)
+    row = col.row()
+    row.active = False
+    row.alignment = 'CENTER'
+    row.label(text="Quick")
+    c = col.column(align=True)
+    c.scale_y = 1.5
+    for item in QUICK:
+        if item is None:
+            c.separator(factor=0.5)
+            continue
+        op, icon = item
+        c.operator(op, text="", icon=icon)
+
+
+def draw_top(col, s):
+    """Presets and Auto Decimation: on every tab."""
+    c = heading(col, "Presets", first=True)
+    row = c.row(align=True)
+    active = get_active_offset_preset(s)
+    for key in OFFSET_PRESETS:
+        row.operator("quick_infill.offset_preset", text=key.title(), depress=(active == key)).preset_name = key
+    c.separator(factor=0.5)
+    c.prop(s, "shared_voxel_size", text="Voxel Size")
+    row = c.row(align=True)
+    for size in (0.025, 0.05, 0.1, 0.2, 0.3, 0.4):
+        row.operator("quick_infill.voxel_preset", text="%g" % size).size = size
+    c.separator(factor=0.5)
+    row = c.row(align=True)
+    row.prop(s, "smart_resolution", text="Smart Res", toggle=True)
+    sub = row.row(align=True)
+    sub.active = s.smart_resolution
+    sub.prop(s, "auto_detail", text="Auto Detail", toggle=True)
+    row.operator("quick_infill.select_by_resolution_tag", text="", icon='VIEWZOOM')
+    row.operator("quick_infill.pick_resolution_tag", text="", icon='EYEDROPPER')
+
+    c = heading(col, "Auto Decimation")
+    c.row(align=True).prop(s, "decimate_mode", expand=True)
+    sub = c.column(align=True)
+    sub.active = s.decimate_mode == 'VOXEL_RATIO'
+    sub.prop(s, "decimation_ratio", text="Ratio")
+    c.separator(factor=0.5)
+    row = c.row(align=True)
+    row.prop(s, "replace_original", text="Replace", icon='PASTEDOWN', toggle=True)
+    row.prop(s, "process_islands", text="Islands", icon='GEOMETRY_SET', toggle=True)
+    row.prop(s, "apply_modifiers_on_export", text="Modifiers", toggle=True,
+             icon='MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
+
+
+def title_bar(col, s):
+    """The open tab's swatch, icon and name in a box, under a line: where the tab's own tools start."""
+    item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == s.sidebar_tab)
+    col.separator(factor=1.2)
+    col.separator(type='LINE')
+    col.separator(factor=0.4)
+    row = col.box().row()
+    row.scale_y = 1.4
+    row.label(text=item.name, icon=TAB_SWATCH[s.sidebar_tab])
+    col.separator(factor=0.4)
+
+
+def draw_offset(col, context, s):
+    c = col.column(align=True)
+    suffixed(c, s, "distance", "Distance", "mm")
+    c.separator()
+    for pair in OFFSET_GRID:
+        row = c.row(align=False)
+        for op, text, icon in pair:
+            tile(row, op, text, icon)
+        c.separator(factor=0.5)
+    row = c.row(align=True)
+    row.scale_y = 1.2
+    row.operator("quick_infill.remesh", text="Remesh", icon='ALIASED')
+
+    c = heading(col, "Trim Edges")
+    c.row(align=True).prop(s, "trim_edges_method", expand=True)
+    if s.trim_edges_method == 'CHIP':
+        row = c.row(align=True)
+        row.prop(s, "trim_edges_chip_size", text="Size")
+        row.prop(s, "trim_edges_chip_amount", text="Amount")
+        row = c.row(align=True)
+        row.prop(s, "trim_edges_chip_dent_size", text="Dent Size")
+        row.prop(s, "trim_edges_chip_dents", text="Dents")
+        row = c.row(align=True)
+        row.prop(s, "trim_edges_chip_auto", text="Auto", toggle=True)
+        row.prop(s, "trim_edges_only_cut", toggle=True)
+        c.prop(s, "trim_edges_chip_meshes", text="")
+    else:
+        c.prop(s, "trim_edges_x", text="X")
+        c.prop(s, "trim_edges_density", text="Trim Density")
+
+
+def draw_support(col, context, s):
+    support_tools.draw_support_tools(col, context)
+
+
+def draw_infill(col, context, s):
+    c = col.column(align=True)
+    row = c.row(align=True)
+    row.scale_y = 1.4
+    row.operator("quick_infill.heal_cavity", text="Create Cavity Infill", icon='MOD_FLUIDSIM')
+
+    c = heading(col, "Infill Presets")
+    active = get_active_building_preset(s)
+    for name, keys in (("Building:", (("Fast", 'BUILDING_FAST'), ("Accurate", 'BUILDING_ACCURATE'))),
+                       ("Mini:", (("Large Holes", 'MINI_LARGE_HOLES'), ("Accurate", 'MINI_ACCURATE')))):
+        row = c.row(align=True)
+        row.label(text=name)
+        for text, key in keys:
+            row.operator("quick_infill.infill_preset", text=text, depress=(active == key)).preset_name = key
+
+    c = heading(col, "Infill Settings")
+    split = c.split(factor=0.4, align=True)
+    split.label(text="Voxel Mode")
+    split.prop(s, "voxel_mode", text="")
+    split = c.split(factor=0.4, align=True)
+    split.label(text="Method")
+    split.prop(s, "method", text="")
+    c.separator(factor=1.0)
+    suffixed(c, s, "target_res", "Working Res", "M")
+    if s.voxel_mode == 'RESOLUTION':
+        suffixed(c, s, "resolution", "Resolution", "mm")
+    suffixed(c, s, "grow", "Grow", "mm")
+    c.prop(s, "shrink_mult")
+    c.separator(factor=1.0)
+    c.prop(s, "trim_thin")
+
+    c = heading(col, "Print Check")
+    print_check_ops.draw_print_check(c, context)
+
+
+TAB_DRAW = {'OFFSET': draw_offset, 'SUPPORT': draw_support, 'INFILL': draw_infill}
+
+
+class QUICKINFILL_PT_job_settings(Panel):
+    """The gear on the panel's title: Ask Before Jobs"""
+    bl_label = "Jobs"
+    bl_idname = "QUICKINFILL_PT_job_settings"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'HEADER'
+    bl_description = "Job settings.\nAsk before starting a job that will take long"
+    bl_ui_units_x = 12
+
+    def draw(self, context):
+        s = context.scene.quick_infill_settings
+        col = self.layout.column()
+        col.label(text="Jobs")
+        suffixed(col, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
+
+
+class QUICKINFILL_PT_sidebar(Panel):
+    bl_label = "Quick Infill"
+    bl_idname = "QUICKINFILL_PT_sidebar"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Quick Infill"
+
+    def draw_header_preset(self, context):
+        self.layout.popover(QUICKINFILL_PT_job_settings.bl_idname, text="", icon='PREFERENCES')
+
+    def draw(self, context):
+        s = context.scene.quick_infill_settings
+        row = self.layout.row()
+        side = row.column()
+        side.ui_units_x = SIDE_UNITS         # a fixed width: the sidebar can be dragged narrow or wide
+        draw_side(side, s)
+        body = row.column()
+        draw_top(body, s)
+        title_bar(body, s)
+        TAB_DRAW[s.sidebar_tab](body, context, s)
+
+
+classes = (QUICKINFILL_PT_job_settings, QUICKINFILL_PT_sidebar)
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+
+
+def unregister():
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)

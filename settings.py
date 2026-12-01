@@ -398,6 +398,7 @@ class QuickInfillSettings(PropertyGroup):
     )
     check_plate: EnumProperty(
         name="Build Plate",
+        description="Where Print Check puts the build plate the model stands on",
         items=[("Z0", "Plate at Z = 0", "Print Check reads the model as printed on world Z = 0"),
                ("LOWEST", "Lowest Point", "The plate touches the lowest point of the selection")],
         default="Z0",
@@ -422,6 +423,17 @@ class QuickInfillSettings(PropertyGroup):
     check_result_contact: StringProperty(default="", options={'SKIP_SAVE'})
 
     # ----- UI state -----
+    # The sidebar's open tab (Alex 2026-12-01: the tabs as icons on the side, as in Ashlarize)
+    sidebar_tab: EnumProperty(
+        name="Tab", description="The open tab of the Quick Infill sidebar",
+        items=[
+            ("OFFSET", "Offset Tools", "Grow, Shrink, the two together, Remesh and Trim Edges' settings", 'MOD_THICKNESS', 0),
+            ("SUPPORT", "Support Tools", "Fix Undercuts and its settings, Shrink from View and Remove Scoop", 'SORTSIZE', 1),
+            ("INFILL", "Infill Tools", "Create Cavity Infill and its settings, then Print Check, Seal Cavities "
+                                       "and Merge and Finalize", 'MOD_FLUIDSIM', 2),
+        ],
+        default="OFFSET",
+    )
     show_voxel_tools_menu: BoolProperty(name="Show Voxel Tools", default=True)
     show_infill_tools_menu: BoolProperty(name="Show Infill Tools", default=True)
     show_tools: BoolProperty(name="Show Offset Tools", default=False)

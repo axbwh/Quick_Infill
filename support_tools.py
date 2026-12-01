@@ -518,24 +518,18 @@ class QUICKINFILL_OT_stringing_preset(Operator):
 
 
 def draw_support_tools(layout, context):
+    """The Support tab of the sidebar."""
     s = context.scene.quick_infill_settings
-    box = layout.column(align=True).box()
-    icon = 'DOWNARROW_HLT' if s.show_support_tools else 'RIGHTARROW'
-    box.row().prop(s, "show_support_tools", text="Support Tools", icon=icon, emboss=False)
-    if not s.show_support_tools:
-        return
-
-    col = box.column(align=True)
+    col = layout.column(align=True)
 
     def prop_with_suffix(attr, label, suffix):
-        split = col.split(factor=0.9, align=True)
+        split = col.split(factor=0.85, align=True)
         c = split.column(align=True)
         c.use_property_split = False
         c.use_property_decorate = False
         c.prop(s, attr, text=label)
         split.label(text=suffix)
 
-    col.separator()
     col.label(text="Directions:")
     for row_props in (("dir_xneg_ypos", "dir_y_pos", "dir_xpos_ypos"),
                       ("dir_x_neg", "dir_z", "dir_x_pos"),
@@ -546,11 +540,8 @@ def draw_support_tools(layout, context):
     col.separator()
     draw_undercut_angle(col, s)
     col.separator()
-    row = col.row(align=True)
-    row.scale_y = 1.4
-    row.operator("quick_infill.fix_undercuts", text="Fix Undercuts", icon='MOD_SMOOTH')
-    row.operator("quick_infill.fix_undercuts_from_view", text="From View", icon='HIDE_OFF')
-    if s.undercut_smart:                     # what the scoop prints like, on one line under the buttons
+    # (Fix Undercuts and From View are in the side column; their icons head this tab, Alex 2026-12-01)
+    if s.undercut_smart:                     # what the scoop prints like, on one line
         row = col.row(align=True)
         row.active = False
         row.alignment = 'CENTER'
@@ -559,10 +550,19 @@ def draw_support_tools(layout, context):
     col.prop(s, "auto_shrink", text="Auto Shrink", toggle=True)
     prop_with_suffix("shrink_amount", "Shrink Amount", "mm")
     prop_with_suffix("shrink_angle_threshold", "Shrink Angle", "°")
+    # Shrink from View and Remove Scoop side by side as tiles (Alex 2026-12-01: Remove Scoop was hidden away);
+    # Remove Scoop's settings under its own heading, opened by its gear
+    from .sidebar import tile, heading, is_narrow, HEADING_ICON
+    from .remove_scoop import draw_remove_scoop_settings
     col.separator()
-    col.operator("quick_infill.shrink_from_view", text="Shrink from View", icon='FULLSCREEN_EXIT')
-    from .remove_scoop import draw_remove_scoop
-    draw_remove_scoop(col, s)
+    row = col.row(align=False)
+    wrap = 13 if is_narrow(context) else 0              # (two to a row)
+    # short names, one line each (Alex 2026-12-01); the tooltips keep Shrink from View and Remove Scoop
+    tile(row, "quick_infill.shrink_from_view", "View Shrink", 'FULLSCREEN_EXIT', wrap=wrap)
+    tile(row, "quick_infill.remove_scoop", "Descoop", HEADING_ICON["Descoop"], wrap=wrap)
+    c = heading(col, "Descoop", gear=(s, "show_remove_scoop"))
+    if s.show_remove_scoop:
+        draw_remove_scoop_settings(c, s)
 
 
 def draw_undercut_angle(col, s):

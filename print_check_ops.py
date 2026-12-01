@@ -239,13 +239,14 @@ class QUICKINFILL_OT_make_manifold(Operator):
             # the blank is read as you see it: with its modifiers
             blank = blender_to_meshlib(blank_obj, True) if blank_obj is not None else None
             # Alex 2026-11-23: the selection, intersected with the blank, unconnected islands
-            # deleted, Regrow as the one option. No cut at the plate.
+            # deleted. No cut at the plate. No Regrow (Alex 2026-12-01: "remove the regrow option";
+            # a file saved with it on does not grow either)
             out, health, flat = make_manifold.make_manifold(meshes, plate_z=None, blank=blank,
                                                             open_shell_voxel=float(s.check_voxel) * 0.5,
                                                             log=notes.append,
                                                             delete_islands=True,
                                                             grow_settings=grow_settings, face_tags=face_tags,
-                                                            regrow=s.manifold_regrow)
+                                                            regrow=False)
         except JobCancelled:
             self.report({'WARNING'}, "Merge and Finalize cancelled. Nothing was changed.")
             return {'CANCELLED'}
@@ -280,24 +281,45 @@ class QUICKINFILL_OT_make_manifold(Operator):
         return {'FINISHED'}
 
 
-def draw_make_manifold(layout, context, scale_y=1.0):
+def draw_make_manifold(layout, context, scale_y=1.5):
     """Merge and Finalize as it is drawn everywhere (here and in Ashlarize, under Make Print Ready):
-    the button with Regrow beside it, and Intersect With under them. Nothing else."""
+    the button, and Intersect With under it. Nothing else (no Regrow: Alex 2026-12-01)."""
     s = context.scene.quick_infill_settings
     col = layout.column(align=True)
     row = col.row(align=True)
     row.scale_y = scale_y
     row.operator("quick_infill.make_manifold", text="Merge and Finalize", icon='MESH_CUBE')
-    row.prop(s, "manifold_regrow", text="Regrow", toggle=True)
-    col.prop(s, "manifold_blank", text="Intersect With")
+    from .sidebar import is_narrow
+    if is_narrow(context):                           # (narrow: its name on a line of its own, uncut)
+        col.label(text="Intersect With:")
+        col.prop(s, "manifold_blank", text="")
+    else:
+        col.prop(s, "manifold_blank", text="Intersect With")
+
+
+def _has_op(idname):
+    mod, name = idname.split(".")
+    try:
+        getattr(getattr(bpy.ops, mod), name).get_rna_type()
+        return True
+    except Exception:
+        return False
 
 
 def draw_print_check(layout, context):
+    """The Infill tab's Print Check, in Ashlarize's Print layout (Alex 2026-12-01): one row of big
+    buttons (Print Check, Seal Cavities, Export STL), the check's settings, then Merge and Finalize."""
     s = context.scene.quick_infill_settings
+    from .sidebar import is_narrow
     col = layout.column(align=True)
     row = col.row(align=True)
+    if is_narrow(context):                           # (narrow: one under the other, names uncut)
+        row = col.column(align=True)
+    row.scale_y = 1.5
     row.operator("quick_infill.print_check", text="Print Check", icon='VIEWZOOM')
     row.operator("quick_infill.seal_cavities", text="Seal Cavities", icon='MOD_SOLIDIFY')
+    if _has_op("object.stl_export_popup"):           # (Quick Tools' Export STL, as in Ashlarize)
+        row.operator("object.stl_export_popup", text="Export STL", icon='EXPORT')
     col.separator(factor=0.5)
     col.prop(s, "check_voxel", text="Check Voxel (mm)")
     col.prop(s, "check_drain_gap", text="Min Drain Gap (mm)")

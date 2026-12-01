@@ -1,10 +1,9 @@
-"""Quick Infill sidebar panel, preset operators and resolution-tag operators."""
+"""Quick Infill preset operators and resolution-tag operators (the sidebar is in sidebar.py)."""
 
 import bpy
 from bpy.types import Panel, Operator
 from bpy.props import FloatProperty, EnumProperty
 
-from . import tools_panel, support_tools, print_check_ops
 from .offset_utils import OFFSET_PRESETS, INFILL_PRESETS, RESOLUTION_PRESETS, RESOLUTION_TAG_ORDER, nearest_resolution_tag
 from .settings import get_active_offset_preset, get_active_building_preset
 
@@ -39,7 +38,9 @@ class QUICKINFILL_OT_offset_preset(Operator):
     )
 
     _WHAT = {'STONE': "Normal stone resolution", 'DETAIL': "Finer, for small or thin parts like roof tiles",
-             'FINE': "Finer still", 'MINI': "Very fine, for miniature detail"}
+             'FINE': "Finer still", 'MINI': "Very fine, for miniature detail",
+             'COARSE': "Coarse and fast, for large plain parts",
+             'LARGE': "Very coarse and fast, for big plain parts"}
 
     @classmethod
     def description(cls, context, properties):
@@ -69,6 +70,14 @@ class QUICKINFILL_OT_infill_preset(Operator):
         items=[(k, k.replace('_', ' ').title(), "") for k in INFILL_PRESETS],
         default="BUILDING_ACCURATE",
     )
+
+    _WHAT = {'BUILDING_FAST': "Buildings, fast", 'BUILDING_ACCURATE': "Buildings, accurate",
+             'MINI_LARGE_HOLES': "Miniatures with large holes", 'MINI_ACCURATE': "Miniatures, accurate"}
+
+    @classmethod
+    def description(cls, context, properties):
+        return (f"Cavity Infill preset: {cls._WHAT.get(properties.preset_name, properties.preset_name)}.\n"
+                "Sets Voxel Mode, Method, the resolution, Grow, Shrink and Trim Thin")
 
     def execute(self, context):
         s = context.scene.quick_infill_settings
@@ -198,119 +207,6 @@ class QUICKINFILL_OT_test_cuda(Operator):
             return {'CANCELLED'}
 
 
-class QUICKINFILL_PT_sidebar(Panel):
-    bl_label = "Quick Infill"
-    bl_idname = "QUICKINFILL_PT_sidebar"
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'UI'
-    bl_category = "Quick Infill"
-
-    def draw(self, context):
-        s = context.scene.quick_infill_settings
-        col = self.layout.column(align=True)
-
-        def prop_with_suffix(layout, attr, label, suffix):
-            split = layout.split(factor=0.9, align=True)
-            c = split.column(align=True)
-            c.use_property_split = False
-            c.use_property_decorate = False
-            c.prop(s, attr, text=label)
-            split.label(text=suffix)
-
-        # ---------------- Voxel Tools ----------------
-        box = col.box()
-        icon = 'DOWNARROW_HLT' if s.show_voxel_tools_menu else 'RIGHTARROW'
-        box.row().prop(s, "show_voxel_tools_menu", text="Voxel Tools", icon=icon, emboss=False)
-        if s.show_voxel_tools_menu:
-            vc = box.column(align=True)
-            split = vc.row(align=True).split(factor=0.4, align=True)
-            toggles = split.row(align=True)
-            toggles.prop(s, "replace_original", text="", icon='PASTEDOWN', toggle=True)
-            toggles.prop(s, "process_islands", text="", icon='GEOMETRY_SET', toggle=True)
-            toggles.prop(s, "apply_modifiers_on_export", text="", toggle=True,
-                         icon='MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
-            bools = split.row(align=True)
-            bools.operator("quick_infill.voxel_intersect", text="", icon='SELECT_INTERSECT')
-            bools.operator("quick_infill.voxel_union", text="", icon='SELECT_EXTEND')
-            bools.operator("quick_infill.voxel_diff", text="", icon='SELECT_DIFFERENCE')
-
-            vc.separator(factor=2.0)
-            vc.label(text="Presets:")
-            row = vc.row(align=True)
-            active = get_active_offset_preset(s)
-            for key in OFFSET_PRESETS:
-                row.operator("quick_infill.offset_preset", text=key.title(), depress=(active == key)).preset_name = key
-
-            vc.separator(factor=1.0)
-            vc.prop(s, "shared_voxel_size", text="Voxel Size")
-            row = vc.row(align=True)
-            for size in (0.025, 0.05, 0.1, 0.2, 0.3, 0.4):
-                row.operator("quick_infill.voxel_preset", text=str(size)).size = size
-
-            vc.separator(factor=1.0)
-            vc.label(text="Auto Decimation")
-            vc.row(align=True).prop(s, "decimate_mode", expand=True)
-            vc.prop(s, "decimation_ratio", text="Ratio")
-            prop_with_suffix(vc, "ask_above_seconds", "Ask Before Jobs Over", "s")
-            row = vc.row(align=True)
-            row.prop(s, "smart_resolution", text="Smart Res", toggle=True)
-            sub = row.row(align=True)
-            sub.active = s.smart_resolution
-            sub.prop(s, "auto_detail", text="Auto Detail", toggle=True)
-            row.operator("quick_infill.select_by_resolution_tag", text="", icon='VIEWZOOM')
-            row.operator("quick_infill.pick_resolution_tag", text="", icon='EYEDROPPER')
-
-            vc.separator(factor=1.0)
-            tools_panel.draw_offset_tools(vc, context)
-            vc.separator(factor=1.0)
-            support_tools.draw_support_tools(vc, context)
-
-        # ---------------- Infill Tools (own resolution / grow / shrink) ----------------
-        box = col.box()
-        icon = 'DOWNARROW_HLT' if s.show_infill_tools_menu else 'RIGHTARROW'
-        box.row().prop(s, "show_infill_tools_menu", text="Infill Tools", icon=icon, emboss=False)
-        if s.show_infill_tools_menu:
-            ic = box.column(align=True)
-            ic.row(align=True).operator("quick_infill.heal_cavity", text="Create Cavity Infill")
-            ic.separator(factor=1.0)
-            ic.label(text="Presets:")
-            active = get_active_building_preset(s)
-            pc = ic.column(align=True)
-            row = pc.row(align=True)
-            row.label(text="Building:")
-            row.operator("quick_infill.infill_preset", text="Fast", depress=(active == 'BUILDING_FAST')).preset_name = 'BUILDING_FAST'
-            row.operator("quick_infill.infill_preset", text="Accurate", depress=(active == 'BUILDING_ACCURATE')).preset_name = 'BUILDING_ACCURATE'
-            row = pc.row(align=True)
-            row.label(text="Mini:")
-            row.operator("quick_infill.infill_preset", text="Large Holes", depress=(active == 'MINI_LARGE_HOLES')).preset_name = 'MINI_LARGE_HOLES'
-            row.operator("quick_infill.infill_preset", text="Accurate", depress=(active == 'MINI_ACCURATE')).preset_name = 'MINI_ACCURATE'
-
-            ic.separator(factor=1.0)
-            ic.label(text="Settings:")
-            sc = ic.column(align=True)
-            split = sc.split(factor=0.4, align=True)
-            split.label(text="Voxel Mode")
-            split.prop(s, "voxel_mode", text="")
-            split = sc.split(factor=0.4, align=True)
-            split.label(text="Method")
-            split.prop(s, "method", text="")
-            sc.separator(factor=1.0)
-            prop_with_suffix(sc, "target_res", "Working Res", "M")
-            if s.voxel_mode == 'RESOLUTION':
-                prop_with_suffix(sc, "resolution", "Resolution", "mm")
-            prop_with_suffix(sc, "grow", "Grow", "mm")
-            sc.prop(s, "shrink_mult")
-            sc.separator(factor=1.0)
-            sc.prop(s, "trim_thin")
-
-        # ---------------- Print Check ----------------
-        box = col.box()
-        icon = 'DOWNARROW_HLT' if s.show_print_check else 'RIGHTARROW'
-        box.row().prop(s, "show_print_check", text="Print Check", icon=icon, emboss=False)
-        if s.show_print_check:
-            print_check_ops.draw_print_check(box, context)
-
-
 classes = (
     QUICKINFILL_OT_voxel_preset,
     QUICKINFILL_OT_offset_preset,
@@ -322,7 +218,6 @@ classes = (
     QUICKINFILL_OT_select_by_resolution_tag,
     QUICKINFILL_OT_pick_resolution_tag,
     QUICKINFILL_OT_test_cuda,
-    QUICKINFILL_PT_sidebar,
 )
 
 

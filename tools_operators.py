@@ -183,6 +183,82 @@ class QUICKINFILL_OT_shrink(_FlatAwareOffset, Operator):
     sign = -1.0
 
 
+class _TwoOffsets(_FlatAwareOffset):
+    """Fill (grow then shrink) / Clean (shrink then grow): Distance one way, then back the other way, in one job
+    (Alex 2026-12-01). Grow then Shrink closes gaps and fills grooves narrower than twice Distance;
+    Shrink then Grow takes off parts thinner than twice Distance and rounds sharp edges. The mesh stays
+    in memory between the two offsets (no decimation between them).
+    (meshlib's doubleOffsetMesh / doubleOffsetVdb do two offsets too, but take closed meshes only or
+    another sign rule; the same offset as Grow and Shrink, twice, gives what the two buttons give.)"""
+    est_cost = ToolCost(offsets=2, decimates=1)
+    signs = (1.0, -1.0)
+
+    def make_operation(self, s):
+        d1, d2 = (k * float(s.distance) for k in self.signs)
+        return lambda mesh, res: cuda_offset(cuda_offset(mesh, res, d1), res, d2)
+
+    def job_setup(self, context):
+        from . import flat_outline
+        s = context.scene.quick_infill_settings
+        objs = selected_meshes(context)
+        if not objs:
+            self.report({'ERROR'}, "No mesh selected.")
+            return None
+        apply_mods = s.apply_modifiers_on_export
+        kinds = {o: flat_outline.classify(o, apply_mods) for o in objs}
+        flat = [o for o in objs if kinds[o] == 'flat']
+        volume = [o for o in objs if kinds[o] != 'flat']
+        mixed = [o for o in volume if kinds[o] == 'mixed']
+        d1, d2 = (k * float(s.distance) for k in self.signs)
+
+        def finish(pr):
+            clean = flat_outline.clean_from_settings(s)
+            for o in flat:
+                try:
+                    r = flat_outline.offset_object(o, d1, replace=s.replace_original, suffix=self.suffix,
+                                                   apply_modifiers=apply_mods, clean=clean)
+                    r2 = None if r is None else flat_outline.offset_object(r, d2, replace=True, clean=clean)
+                except Exception as e:
+                    pr.errors.append((o, e))
+                    continue
+                if r2 is None:
+                    if r is not None and r is not o:
+                        remove_objects([r])
+                    pr.collapsed.append((o, "polygon vanished"))
+                else:
+                    pr.results.append((r2, 0, len(r2.data.vertices)))
+            if flat:
+                bpy.context.view_layer.update()
+            return self.job_finish(bpy.context, pr)
+
+        run = PipelineRun(volume, self.make_operation(s), self.suffix,
+                          resolution=float(s.shared_voxel_size), auto_decimate=s.decimate_mode != "OFF",
+                          replace_original=s.replace_original, settings=s, strip_flat=mixed)
+        return JobSpec(prepare=run.prepare, compute=run.compute, finish=lambda: finish(run.finish()),
+                       items=max(1, len(volume)))
+
+
+class QUICKINFILL_OT_grow_shrink(_TwoOffsets, Operator):
+    bl_idname = "quick_infill.grow_shrink"
+    bl_label = "Fill"
+    bl_description = ("Grow, then Shrink: grow the selected meshes by Distance, then shrink them back by Distance.\n"
+                      "Closes gaps and fills grooves narrower than twice Distance; the rest keeps its size. "
+                      "Each object is worked on its own")
+    suffix, label = "_Fill", "Fill"
+    signs = (1.0, -1.0)
+
+
+class QUICKINFILL_OT_shrink_grow(_TwoOffsets, Operator):
+    bl_idname = "quick_infill.shrink_grow"
+    bl_label = "Clean"
+    bl_description = ("Shrink, then Grow: shrink the selected meshes by Distance, then grow them back by Distance.\n"
+                      "Takes off parts thinner than twice Distance and rounds sharp edges; the rest keeps its "
+                      "size. Each object is worked on its own")
+    suffix, label = "_Clean", "Clean"
+    est_grow = 0.0
+    signs = (-1.0, 1.0)
+
+
 class QUICKINFILL_OT_remesh(_OffsetToolBase, Operator):
     bl_idname = "quick_infill.remesh"
     bl_label = "Remesh"
@@ -446,6 +522,8 @@ class QUICKINFILL_OT_create_outline(Operator):
 classes = (
     QUICKINFILL_OT_grow,
     QUICKINFILL_OT_shrink,
+    QUICKINFILL_OT_grow_shrink,
+    QUICKINFILL_OT_shrink_grow,
     QUICKINFILL_OT_remesh,
     QUICKINFILL_OT_trim_thin,
     QUICKINFILL_OT_trim_edges,

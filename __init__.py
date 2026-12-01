@@ -11,15 +11,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from . import settings, tools_operators, support_tools, remove_scoop, heal_cavity, print_check_ops, ui
+from . import settings, tools_operators, support_tools, remove_scoop, heal_cavity, print_check_ops, ui, sidebar
 from .meshlib_utils import get_meshlib  # noqa: F401  (kept for external callers)
 
-_modules = (settings, tools_operators, support_tools, remove_scoop, heal_cavity, print_check_ops, ui)
+_modules = (settings, tools_operators, support_tools, remove_scoop, heal_cavity, print_check_ops, ui, sidebar)
 
 
 def register():
     # meshlib is imported on the first tool use, not here, so Blender starts
     # (and quits) exactly as before for sessions that never use Quick Infill.
+    for m in _modules:                  # (each button's tooltip says where its settings are)
+        sidebar.add_settings_where(getattr(m, "classes", ()))
     for m in _modules:
         m.register()
 

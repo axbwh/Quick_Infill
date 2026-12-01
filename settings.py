@@ -166,7 +166,8 @@ class QuickInfillSettings(PropertyGroup):
     # Kept for files saved by older versions; the highlighted preset is computed when drawn.
     active_offset_preset: EnumProperty(
         name="Active Offset Preset",
-        items=[("NONE", "None", ""), ("STONE", "Stone", ""), ("DETAIL", "Detail", ""), ("FINE", "Fine", ""), ("MINI", "Mini", "")],
+        items=[("NONE", "None", ""), ("STONE", "Stone", ""), ("DETAIL", "Detail", ""), ("FINE", "Fine", ""), ("MINI", "Mini", ""),
+               ("COARSE", "Coarse", ""), ("LARGE", "Large", "")],
         default="STONE", options={'HIDDEN'},
     )
 
@@ -398,10 +399,12 @@ class QuickInfillSettings(PropertyGroup):
     )
     check_plate: EnumProperty(
         name="Build Plate",
+        description="Where Print Check puts the build plate the model stands on",
         items=[("Z0", "Plate at Z = 0", "Print Check reads the model as printed on world Z = 0"),
                ("LOWEST", "Lowest Point", "The plate touches the lowest point of the selection")],
         default="Z0",
     )
+    # Regrow was taken out (Alex 2026-12-01): not drawn and not used; kept so files saved with it open
     manifold_regrow: BoolProperty(
         name="Regrow",
         description="Merge and Finalize grows the islands that reach the blank's surface (outside it, or cut flush "
@@ -422,12 +425,28 @@ class QuickInfillSettings(PropertyGroup):
     check_result_contact: StringProperty(default="", options={'SKIP_SAVE'})
 
     # ----- UI state -----
+    # The sidebar's open tab (Alex 2026-12-01: the tabs as icons on the side, as in Ashlarize)
+    sidebar_tab: EnumProperty(
+        name="Tab", description="The open tab of the Quick Infill sidebar",
+        items=[
+            ("OFFSET", "Offset Tools", "Grow, Shrink, Remesh, the two together and Trim Edges' settings", 'MOD_THICKNESS', 0),
+            ("SUPPORT", "Support Tools", "Fix Undercuts and its settings, Shrink from View and Remove Scoop", 'SORTSIZE', 1),
+            ("INFILL", "Infill Tools", "Create Cavity Infill and its settings, then Print Check, Seal Cavities "
+                                       "and Merge and Finalize", 'MOD_FLUIDSIM', 2),
+        ],
+        default="OFFSET",
+    )
+    show_job_options: BoolProperty(
+        name="More Options", description="Show or hide more options under Auto Decimation.\n"
+                                          "Ask Before Jobs Over: the longest a job may take before you are asked",
+        default=False,
+    )
     show_voxel_tools_menu: BoolProperty(name="Show Voxel Tools", default=True)
     show_infill_tools_menu: BoolProperty(name="Show Infill Tools", default=True)
     show_tools: BoolProperty(name="Show Offset Tools", default=False)
     show_support_tools: BoolProperty(name="Show Support Tools", default=False)
     show_remove_scoop: BoolProperty(name="Remove Scoop",
-                                    description="Show or fold away Remove Scoop and its settings.\n"
+                                    description="Show or hide Remove Scoop's settings.\n"
                                                 "Take the scoop Fix Undercuts made back off a stone",
                                     default=False)
     show_print_check: BoolProperty(name="Show Print Check", default=True)

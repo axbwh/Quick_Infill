@@ -66,7 +66,8 @@ class _InfillSettingsSnapshot:
 class QUICKINFILL_OT_heal_cavity(ModalJobMixin, Operator):
     bl_idname = "quick_infill.heal_cavity"
     bl_label = "Heal Cavity"
-    bl_description = "Generate an infill object for each selected mesh using CUDA offset operations"
+    bl_description = ("Fill the cavities inside each selected mesh with a new infill object.\n"
+                      "Uses the Infill presets and settings, not the shared voxel size")
     bl_options = {'REGISTER', 'UNDO'}
 
     def _objects(self, context):
@@ -148,6 +149,9 @@ class QUICKINFILL_OT_heal_cavity(ModalJobMixin, Operator):
             return {'FINISHED'} if created else {'CANCELLED'}
 
         return JobSpec(prepare, compute, finish, items=len(objs))
+
+
+classes = (QUICKINFILL_OT_heal_cavity,)        # (read by sidebar.add_settings_where)
 
 
 def register():

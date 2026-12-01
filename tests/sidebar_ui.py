@@ -1,11 +1,11 @@
-"""-b: the sidebar (tabs on the side, quick access, Alex 2026-12-01) and Grow then Shrink / Shrink then Grow.
+"""-b: the sidebar (tabs on the side, quick access, Alex 2026-12-01) and Fill / Clean.
 
     blender -b --python tests/sidebar_ui.py
 
 Draws every tab into a recording layout (no window needed) and checks: every button runs an operator
 that exists and has a tooltip, every field and switch has a tooltip, every icon is one Blender knows;
 the quick-access column holds the eight tools Alex named; the presets and Auto Decimation are on every
-tab and Ask Before Jobs only behind the gear on Presets. Then runs Grow then Shrink on two boxes with a gap (closed) and Shrink then Grow on a box
+tab and Ask Before Jobs only behind the gear on Presets. Then runs Fill on two boxes with a gap (closed) and Clean on a box
 beside a thin plate (the plate goes), and the boxes keep their outside. Loads the Quick Infill this
 file sits in (its parent folder's package). Nothing is saved."""
 import importlib
@@ -120,7 +120,7 @@ for tab in ('OFFSET', 'SUPPORT', 'INFILL'):
             check_tab(tab)
         check(all(o in ops for o in ("quick_infill.grow", "quick_infill.shrink", "quick_infill.remesh",
                                      "quick_infill.grow_shrink", "quick_infill.shrink_grow")),
-              "Offset: Grow, Shrink, Remesh, Grow then Shrink, Shrink then Grow")
+              "Offset: Grow, Shrink, Remesh, Fill, Clean")
     if tab == 'SUPPORT':
         s.undercut_smart = False
         s.show_remove_scoop = True
@@ -159,11 +159,12 @@ ops = [e[1] for e in log if e[0] == "op"]
 check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
 check(("label", "", sb.TRIM_EDGES_ICON) in log and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
+check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim Thin"], "Offset grid: Fill, Clean, Trim Thin under Grow, Shrink, Remesh")
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
-# ---- Grow then Shrink / Shrink then Grow (Blender units; Quick Infill reads 1 unit as 10 mm) ----
-# Grow then Shrink on two boxes 0.3 apart: one piece, the gap filled, the outside where it was.
-# Shrink then Grow on a box and, beside it, a plate 0.3 thick: the plate is gone, the box keeps its size.
+# ---- Fill / Clean (Blender units; Quick Infill reads 1 unit as 10 mm) ----
+# Fill on two boxes 0.3 apart: one piece, the gap filled, the outside where it was.
+# Clean on a box and, beside it, a plate 0.3 thick: the plate is gone, the box keeps its size.
 # (Separate boxes: a mesh whose parts overlap crashes meshlib's offset in -b, plain Grow too.)
 import bmesh  # noqa: E402
 import numpy as np  # noqa: E402
@@ -204,19 +205,19 @@ s.apply_modifiers_on_export = False
 ob = boxes("Gap", (((-0.265, 0, 0.25), (0.5, 0.5, 0.5)), ((0.265, 0, 0.25), (0.5, 0.5, 0.5))))   # a 0.3 mm gap at x = 0
 r, out, v = run("grow_shrink", ob)
 gap = v[(np.abs(v[:, 0]) < 0.02) & (v[:, 2] > 0.05) & (v[:, 2] < 0.45) & (np.abs(v[:, 1]) < 0.2)] if len(v) else v
-check('FINISHED' in r and out.name.startswith("Gap_GrowShrink") and len(v) and len(gap) == 0,
-      "Grow then Shrink closes the 0.3 mm gap (%d vertices left in it), %s" % (len(gap), out.name))
+check('FINISHED' in r and out.name.startswith("Gap_Fill") and len(v) and len(gap) == 0,
+      "Fill closes the 0.3 mm gap (%d vertices left in it), %s" % (len(gap), out.name))
 check(len(v) and abs(v[:, 0].min() + 0.515) < 0.012 and abs(v[:, 0].max() - 0.515) < 0.012,
-      "Grow then Shrink: the outside stays where it was (x %.3f to %.3f, was -0.515 to 0.515)"
-      % (v[:, 0].min(), v[:, 0].max()) if len(v) else "Grow then Shrink gave nothing")
+      "Fill: the outside stays where it was (x %.3f to %.3f, was -0.515 to 0.515)"
+      % (v[:, 0].min(), v[:, 0].max()) if len(v) else "Fill gave nothing")
 
 ob = boxes("Plate", (((0, 0, 0.25), (0.5, 0.5, 0.5)), ((0.5, 0, 0.25), (0.03, 0.4, 0.4))))   # a box and a 0.3 mm plate
 r, out, v = run("shrink_grow", ob)
-check('FINISHED' in r and out.name.startswith("Plate_ShrinkGrow") and len(v) and v[:, 0].max() < 0.27,
-      "Shrink then Grow takes the 0.3 mm plate off (x up to %.2f, the plate was at 0.5)" % (v[:, 0].max() if len(v) else 0))
+check('FINISHED' in r and out.name.startswith("Plate_Clean") and len(v) and v[:, 0].max() < 0.27,
+      "Clean takes the 0.3 mm plate off (x up to %.2f, the plate was at 0.5)" % (v[:, 0].max() if len(v) else 0))
 check(len(v) and abs(v[:, 0].min() + 0.25) < 0.012 and abs(v[:, 2].min()) < 0.012 and abs(v[:, 2].max() - 0.5) < 0.012,
-      "Shrink then Grow: the box keeps its size (x from %.3f, z %.3f to %.3f)"
-      % (v[:, 0].min(), v[:, 2].min(), v[:, 2].max()) if len(v) else "Shrink then Grow gave nothing")
+      "Clean: the box keeps its size (x from %.3f, z %.3f to %.3f)"
+      % (v[:, 0].min(), v[:, 2].min(), v[:, 2].max()) if len(v) else "Clean gave nothing")
 
 # a flat polygon: both run in its plane and give back a polygon about the same size
 bpy.ops.object.select_all(action='DESELECT')
@@ -226,6 +227,6 @@ r = bpy.ops.quick_infill.shrink_grow('EXEC_DEFAULT')
 out = bpy.context.active_object
 v = np.array([out.matrix_world @ x.co for x in out.data.vertices])
 check('FINISHED' in r and np.allclose(v[:, 2], 0) and abs(np.ptp(v[:, 0]) - 1.0) < 0.005,
-      "a flat polygon: Shrink then Grow keeps it flat and 1 unit wide (%.3f)" % np.ptp(v[:, 0]))
+      "a flat polygon: Clean keeps it flat and 1 unit wide (%.3f)" % np.ptp(v[:, 0]))
 
 print("RESULT", "FAIL %d" % len(fails) if fails else "ALL OK", flush=True)

@@ -41,13 +41,14 @@ QUICK = (
     ("quick_infill.create_outline", 'MOD_OUTLINE'),      # (Alex 2026-12-01: "a better icon ... than just a square")
 )
 
-# The Offset tab's grid of six, five filled (Alex 2026-12-01): Grow, Shrink, Remesh, then Grow / Shrink and
-# Shrink / Grow. (operator, name, icon); None: an empty cell.
+# The Offset tab's grid of six (Alex 2026-12-01): Grow, Shrink, Remesh, then Fill (grow then shrink), Clean
+# (shrink then grow) and Trim Thin (also in the side column). (operator, name, icon)
 OFFSET_GRID = (
     (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT'),
      ("quick_infill.remesh", "Remesh", 'ALIASED')),
-    (("quick_infill.grow_shrink", "Grow / Shrink", 'PROP_CON'),
-     ("quick_infill.shrink_grow", "Shrink / Grow", 'PROP_OFF'), None),
+    (("quick_infill.grow_shrink", "Fill", 'PROP_CON'),
+     ("quick_infill.shrink_grow", "Clean", 'PROP_OFF'),
+     ("quick_infill.trim_thin", "Trim Thin", 'MOD_WARP')),
 )
 
 
@@ -84,12 +85,12 @@ def heading(col, text, first=False, gear=None, icon='NONE'):
 
 def tile(layout, op, text, icon, wrap=False):
     """A tile: a wide icon button with its name under it (the same operator), as Ashlarize's
-    Walls / Floor / Roof / Repack. wrap: a name with " / " goes on two lines (a narrow sidebar)."""
+    Walls / Floor / Roof / Repack. wrap: a long name goes on two lines, uncut (a narrow sidebar)."""
     col = layout.column(align=True)
     top = col.column(align=True)
     top.scale_y = 1.5
     top.operator(op, text="", icon=icon)
-    lines = text.replace(" / ", " /|").split("|") if wrap else [text]
+    lines = text.split(" ", 1) if wrap and len(text) > 7 and " " in text else [text]
     names = col.column(align=True)
     names.scale_y = 0.8 if len(lines) > 1 else 1.0
     for line in lines:

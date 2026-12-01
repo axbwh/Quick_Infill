@@ -102,7 +102,12 @@ def prop_tile(layout, data, attr, text, icon):
 
 
 def draw_side(col, s):
-    """The tab icons, then the quick-access tools."""
+    """The tab icons under a "Tabs" header (Alex 2026-12-01: "so you can tell these are the tabs"),
+    then the quick-access tools."""
+    row = col.row()
+    row.active = False
+    row.alignment = 'CENTER'
+    row.label(text="Tabs")
     c = col.column(align=True)
     c.scale_y = 1.5
     c.prop(s, "sidebar_tab", expand=True, icon_only=True)

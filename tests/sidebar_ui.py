@@ -138,8 +138,8 @@ check(quick == ["quick_infill.voxel_intersect", "quick_infill.voxel_union", "qui
                 "quick_infill.fix_undercuts_from_view", "quick_infill.create_outline"],
       "quick access: the eight tools, in order")
 check(any(e[0] == "prop" and e[1][1] == "sidebar_tab" for e in side), "the tabs are in the side column")
-check([e[1] for e in side if e[0] == "label"] == ["Bool", "Trim", "Scoop", "2D"],
-      "quick access: headers Bool, Trim, Scoop, 2D")
+check([e[1] for e in side if e[0] == "label"] == ["Tabs", "Bool", "Trim", "Scoop", "2D"],
+      "side column: headers Tabs, Bool, Trim, Scoop, 2D")
 narrow = []
 sb.draw_top(Rec(narrow), s, True)
 wide = []

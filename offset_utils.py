@@ -24,7 +24,8 @@ OFFSET_PRESETS = {
     'FINE': {"voxel": 0.03, "distance": 0.2, "x": 0.25, "ratio": 0.02},
     'MINI': {"voxel": 0.025, "distance": 0.2, "x": 0.25, "ratio": 0.04},
     # Alex 2026-12-01: "a coarse preset ... 0.25, ratio 0.03, distance 0.2" (last, so the tag indices stay)
-    'COARSE': {"voxel": 0.25, "distance": 0.2, "x": 0.25, "ratio": 0.03},
+    # ratio raised to 0.2 (Alex 2026-12-01)
+    'COARSE': {"voxel": 0.25, "distance": 0.2, "x": 0.25, "ratio": 0.2},
     # Alex 2026-12-01: "large preset ... 0.4 resolution. Ratio probably 0.3. And distance 3"
     'LARGE': {"voxel": 0.4, "distance": 3.0, "x": 0.25, "ratio": 0.3},
 }

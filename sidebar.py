@@ -22,18 +22,20 @@ NARROW_BELOW = 380
 # The tab title's swatch: the theme's strip colours (Alex's palette, as Quick Tools and Ashlarize use)
 TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
 
-# Quick access, top to bottom: (operator, icon); None is a gap. Each button's tooltip is its operator's.
+# Quick access, top to bottom: (operator, icon), and a group's small header as a string (Alex 2026-12-01:
+# "have a header bool, trim, scoop ... and 2D for the create outline"). Each button's tooltip is its operator's.
 QUICK = (
+    "Bool",
     ("quick_infill.voxel_intersect", 'SELECT_INTERSECT'),
     ("quick_infill.voxel_union", 'SELECT_EXTEND'),
     ("quick_infill.voxel_diff", 'SELECT_DIFFERENCE'),
-    None,
+    "Trim",
     ("quick_infill.trim_thin", 'MOD_WARP'),
     ("quick_infill.trim_edges", 'MOD_BOOLEAN'),
-    None,
+    "Scoop",
     ("quick_infill.fix_undercuts", 'MOD_SMOOTH'),
     ("quick_infill.fix_undercuts_from_view", 'HIDE_OFF'),
-    None,
+    "2D",
     ("quick_infill.create_outline", 'MOD_OUTLINE'),      # (Alex 2026-12-01: "a better icon ... than just a square")
 )
 
@@ -104,16 +106,16 @@ def draw_side(col, s):
     c = col.column(align=True)
     c.scale_y = 1.5
     c.prop(s, "sidebar_tab", expand=True, icon_only=True)
-    col.separator(factor=0.6)
-    row = col.row()
-    row.active = False
-    row.alignment = 'CENTER'
-    row.label(text="Quick")
-    c = col.column(align=True)
-    c.scale_y = 1.5
+    c = None
     for item in QUICK:
-        if item is None:
-            c.separator(factor=0.5)
+        if isinstance(item, str):            # a group: its small header, then its buttons
+            col.separator(factor=0.6)
+            row = col.row()
+            row.active = False
+            row.alignment = 'CENTER'
+            row.label(text=item)
+            c = col.column(align=True)
+            c.scale_y = 1.5
             continue
         op, icon = item
         c.operator(op, text="", icon=icon)

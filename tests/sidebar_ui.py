@@ -138,6 +138,8 @@ check(quick == ["quick_infill.voxel_intersect", "quick_infill.voxel_union", "qui
                 "quick_infill.fix_undercuts_from_view", "quick_infill.create_outline"],
       "quick access: the eight tools, in order")
 check(any(e[0] == "prop" and e[1][1] == "sidebar_tab" for e in side), "the tabs are in the side column")
+check([e[1] for e in side if e[0] == "label"] == ["Bool", "Trim", "Scoop", "2D"],
+      "quick access: headers Bool, Trim, Scoop, 2D")
 narrow = []
 sb.draw_top(Rec(narrow), s, True)
 wide = []
@@ -156,7 +158,7 @@ s.show_job_options = False
 ops = [e[1] for e in log if e[0] == "op"]
 check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
-check(dict(q for q in sb.QUICK if q)["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
+check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Grow then Shrink / Shrink then Grow (Blender units; Quick Infill reads 1 unit as 10 mm) ----
 # Grow then Shrink on two boxes 0.3 apart: one piece, the gap filled, the outside where it was.

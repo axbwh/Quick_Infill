@@ -19,8 +19,17 @@ SIDE_UNITS = 1.7               # width of the icon column, in UI units (as Ashla
 # output switches without icons, the Trim Edges fields one to a line (Ashlarize does the same)
 NARROW_BELOW = 380
 
-# The tab title's swatch: the theme's strip colours (Alex's palette, as Quick Tools and Ashlarize use)
-TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
+# Every heading carries the icon of the tool or tab it belongs to, the same icon as that tool's button or
+# tab, so it is clear what uses what (Alex 2026-12-01). The tab headings carry their tab's own icon.
+HEADING_ICON = {
+    "More Options": 'PREFERENCES',          # the gear that opens it
+    "Presets": 'MOD_REMESH',
+    "Auto Decimation": 'MOD_DECIM',
+    "Trim Edges": 'MOD_BOOLEAN',            # = TRIM_EDGES_ICON, the quick-access button
+    "Infill Presets": 'MOD_FLUIDSIM',       # Create Cavity Infill's icon (and the Infill tab's)
+    "Infill Settings": 'MOD_FLUIDSIM',
+    "Print Check": 'VIEWZOOM',              # the Print Check button's icon
+}
 
 TRIM_EDGES_ICON = 'MOD_BOOLEAN'
 # The presets, coarsest first (Coarse added 2026-12-01)
@@ -64,13 +73,14 @@ def suffixed(layout, s, attr, label, suffix):
     split.label(text=suffix)
 
 
-def heading(col, text, first=False, gear=None, icon='NONE'):
+def heading(col, text, first=False, gear=None, icon=None):
     """A section: a line (except the first), its name greyed, then an aligned column.
     gear: (data, bool property): a gear at the right of the name that shows or hides more options."""
     if not first:
         col.separator(factor=0.6)
         col.separator(type='LINE')
     row = col.row()
+    icon = HEADING_ICON.get(text, 'NONE') if icon is None else icon
     if icon != 'NONE':                       # the icon at full strength, as the tab title's swatch
         ic = row.row()
         ic.ui_units_x = 1.0
@@ -188,9 +198,9 @@ def draw_top(col, s, narrow=False):
 
 
 def title_bar(col, s):
-    """The open tab's name with its swatch, as a heading like Trim Edges' (Alex 2026-12-01: no box)."""
+    """The open tab's name with the tab's own icon, as a heading like Trim Edges' (Alex 2026-12-01: no box)."""
     item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == s.sidebar_tab)
-    heading(col, item.name, icon=TAB_SWATCH[s.sidebar_tab])
+    heading(col, item.name, icon=item.icon)
 
 
 def draw_offset(col, context, s):
@@ -207,7 +217,7 @@ def draw_offset(col, context, s):
                 tile(row, *cell, wrap=narrow)
         c.separator(factor=0.5)
 
-    c = heading(col, "Trim Edges", icon=TRIM_EDGES_ICON)      # (its quick-access button's icon, Alex 2026-12-01)
+    c = heading(col, "Trim Edges")
     c.row(align=True).prop(s, "trim_edges_method", expand=True)
     if s.trim_edges_method == 'CHIP':
         row = grid(c, 1 if is_narrow(context) else 2)

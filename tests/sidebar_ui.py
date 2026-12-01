@@ -158,7 +158,8 @@ s.show_job_options = False
 ops = [e[1] for e in log if e[0] == "op"]
 check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
-check(("label", "", sb.TRIM_EDGES_ICON) in log and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
+check(sb.HEADING_ICON["Trim Edges"] == sb.TRIM_EDGES_ICON and ("label", "", sb.TRIM_EDGES_ICON) in log
+      and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
 check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim"], "Offset grid: Fill, Clean, Trim (Thin) under Grow, Shrink, Remesh")
 bpy.ops.quick_infill.offset_preset(preset_name='COARSE')
 from importlib import import_module as _im
@@ -168,6 +169,15 @@ check(abs(s.shared_voxel_size - 0.25) < 1e-6 and abs(s.decimation_ratio - 0.03) 
       "Coarse preset: voxel 0.25, ratio 0.03, distance 0.2, lit (%.3f, %.3f, %.3f)" % (s.shared_voxel_size,
                                                                                        s.decimation_ratio, s.distance))
 bpy.ops.quick_infill.offset_preset(preset_name='STONE')
+_heads = []
+for _tab in ('OFFSET', 'SUPPORT', 'INFILL'):
+    _l = drawn(_tab)
+    _item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == _tab)
+    _heads.append(("label", "", _item.icon) in _l)
+    for _name, _icon in sb.HEADING_ICON.items():
+        if ("label", _name, 'NONE') in _l:
+            _heads.append(("label", "", _icon) in _l)
+check(all(_heads), "every heading has its tool's icon; each tab's heading its tab's icon (%d)" % len(_heads))
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Fill / Clean (Blender units; Quick Infill reads 1 unit as 10 mm) ----

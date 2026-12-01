@@ -49,7 +49,7 @@ class Rec:
 
     def _child(self, *a, **k):
         return Rec(self.log)
-    row = column = box = split = _child
+    row = column = box = split = grid_flow = _child
 
     def separator(self, *a, **k):
         pass
@@ -138,6 +138,12 @@ check(quick == ["quick_infill.voxel_intersect", "quick_infill.voxel_union", "qui
                 "quick_infill.fix_undercuts_from_view", "quick_infill.create_outline"],
       "quick access: the eight tools, in order")
 check(any(e[0] == "prop" and e[1][1] == "sidebar_tab" for e in side), "the tabs are in the side column")
+narrow = []
+sb.draw_top(Rec(narrow), s, True)
+wide = []
+sb.draw_top(Rec(wide), s, False)
+check(all(e[2] in ICONS for e in narrow) and [e[:2] for e in narrow] == [e[:2] for e in wide],
+      "narrow sidebar: the top has the same buttons and fields, re-flowed")
 tip = bpy.types.QUICKINFILL_PT_job_settings.bl_description
 check(bool(tip), "the gear has a tooltip")
 

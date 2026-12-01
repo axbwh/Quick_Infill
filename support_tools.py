@@ -523,7 +523,7 @@ def draw_support_tools(layout, context):
     col = layout.column(align=True)
 
     def prop_with_suffix(attr, label, suffix):
-        split = col.split(factor=0.9, align=True)
+        split = col.split(factor=0.85, align=True)
         c = split.column(align=True)
         c.use_property_split = False
         c.use_property_decorate = False
@@ -540,7 +540,8 @@ def draw_support_tools(layout, context):
     col.separator()
     draw_undercut_angle(col, s)
     col.separator()
-    row = col.row(align=True)
+    from .sidebar import is_narrow
+    row = col.column(align=True) if is_narrow(context) else col.row(align=True)   # (narrow: one above the other)
     row.scale_y = 1.4
     row.operator("quick_infill.fix_undercuts", text="Fix Undercuts", icon='MOD_SMOOTH')
     row.operator("quick_infill.fix_undercuts_from_view", text="From View", icon='HIDE_OFF')

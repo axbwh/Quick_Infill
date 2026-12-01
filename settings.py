@@ -403,6 +403,7 @@ class QuickInfillSettings(PropertyGroup):
                ("LOWEST", "Lowest Point", "The plate touches the lowest point of the selection")],
         default="Z0",
     )
+    # Regrow was taken out (Alex 2026-12-01): not drawn and not used; kept so files saved with it open
     manifold_regrow: BoolProperty(
         name="Regrow",
         description="Merge and Finalize grows the islands that reach the blank's surface (outside it, or cut flush "

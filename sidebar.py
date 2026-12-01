@@ -15,6 +15,9 @@ from .offset_utils import OFFSET_PRESETS
 from .settings import get_active_offset_preset, get_active_building_preset
 
 SIDE_UNITS = 1.7               # width of the icon column, in UI units (as Ashlarize's)
+# Narrower than this (sidebar width / UI scale) the rows re-flow: the voxel sizes in two rows, the
+# output switches without icons, the Trim Edges fields one to a line (Ashlarize does the same)
+NARROW_BELOW = 380
 
 # The tab title's swatch: the theme's strip colours (Alex's palette, as Quick Tools and Ashlarize use)
 TAB_SWATCH = {'OFFSET': 'STRIP_COLOR_01', 'SUPPORT': 'STRIP_COLOR_02', 'INFILL': 'STRIP_COLOR_03'}
@@ -36,7 +39,7 @@ QUICK = (
 
 # The Offset tab's grid, two by two: (operator, name, icon)
 OFFSET_GRID = (
-    (("quick_infill.grow", "Grow", 'PROP_CON'), ("quick_infill.shrink", "Shrink", 'PROP_OFF')),
+    (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT')),
     (("quick_infill.grow_shrink", "Grow & Shrink", 'AUTOMERGE_ON'),
      ("quick_infill.shrink_grow", "Shrink & Grow", 'SMOOTHCURVE')),
 )
@@ -44,7 +47,7 @@ OFFSET_GRID = (
 
 def suffixed(layout, s, attr, label, suffix):
     """A field with its unit after it."""
-    split = layout.split(factor=0.9, align=True)
+    split = layout.split(factor=0.85, align=True)
     c = split.column(align=True)
     c.use_property_split = False
     c.use_property_decorate = False
@@ -94,7 +97,18 @@ def draw_side(col, s):
         c.operator(op, text="", icon=icon)
 
 
-def draw_top(col, s):
+def is_narrow(context):
+    region = getattr(context, "region", None)
+    if region is None:
+        return False
+    return region.width / (context.preferences.system.ui_scale or 1.0) < NARROW_BELOW
+
+
+def grid(layout, columns):
+    return layout.grid_flow(row_major=True, columns=columns, even_columns=True, even_rows=True, align=True)
+
+
+def draw_top(col, s, narrow=False):
     """Presets and Auto Decimation: on every tab."""
     c = heading(col, "Presets", first=True)
     row = c.row(align=True)
@@ -103,7 +117,7 @@ def draw_top(col, s):
         row.operator("quick_infill.offset_preset", text=key.title(), depress=(active == key)).preset_name = key
     c.separator(factor=0.5)
     c.prop(s, "shared_voxel_size", text="Voxel Size")
-    row = c.row(align=True)
+    row = grid(c, 3 if narrow else 6)
     for size in (0.025, 0.05, 0.1, 0.2, 0.3, 0.4):
         row.operator("quick_infill.voxel_preset", text="%g" % size).size = size
     c.separator(factor=0.5)
@@ -122,10 +136,11 @@ def draw_top(col, s):
     sub.prop(s, "decimation_ratio", text="Ratio")
     c.separator(factor=0.5)
     row = c.row(align=True)
-    row.prop(s, "replace_original", text="Replace", icon='PASTEDOWN', toggle=True)
-    row.prop(s, "process_islands", text="Islands", icon='GEOMETRY_SET', toggle=True)
-    row.prop(s, "apply_modifiers_on_export", text="Modifiers", toggle=True,
-             icon='MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
+    icons = ('NONE',) * 3 if narrow else (
+        'PASTEDOWN', 'GEOMETRY_SET', 'MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
+    row.prop(s, "replace_original", text="Replace", icon=icons[0], toggle=True)
+    row.prop(s, "process_islands", text="Islands", icon=icons[1], toggle=True)
+    row.prop(s, "apply_modifiers_on_export", text="Modifiers", icon=icons[2], toggle=True)
 
 
 def title_bar(col, s):
@@ -156,10 +171,9 @@ def draw_offset(col, context, s):
     c = heading(col, "Trim Edges")
     c.row(align=True).prop(s, "trim_edges_method", expand=True)
     if s.trim_edges_method == 'CHIP':
-        row = c.row(align=True)
+        row = grid(c, 1 if is_narrow(context) else 2)
         row.prop(s, "trim_edges_chip_size", text="Size")
         row.prop(s, "trim_edges_chip_amount", text="Amount")
-        row = c.row(align=True)
         row.prop(s, "trim_edges_chip_dent_size", text="Dent Size")
         row.prop(s, "trim_edges_chip_dents", text="Dents")
         row = c.row(align=True)
@@ -185,8 +199,9 @@ def draw_infill(col, context, s):
     active = get_active_building_preset(s)
     for name, keys in (("Building:", (("Fast", 'BUILDING_FAST'), ("Accurate", 'BUILDING_ACCURATE'))),
                        ("Mini:", (("Large Holes", 'MINI_LARGE_HOLES'), ("Accurate", 'MINI_ACCURATE')))):
-        row = c.row(align=True)
+        row = c.split(factor=0.3, align=True)
         row.label(text=name)
+        row = row.row(align=True)
         for text, key in keys:
             row.operator("quick_infill.infill_preset", text=text, depress=(active == key)).preset_name = key
 
@@ -246,7 +261,7 @@ class QUICKINFILL_PT_sidebar(Panel):
         side.ui_units_x = SIDE_UNITS         # a fixed width: the sidebar can be dragged narrow or wide
         draw_side(side, s)
         body = row.column()
-        draw_top(body, s)
+        draw_top(body, s, is_narrow(context))
         title_bar(body, s)
         TAB_DRAW[s.sidebar_tab](body, context, s)
 

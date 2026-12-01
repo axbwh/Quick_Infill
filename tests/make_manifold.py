@@ -7,7 +7,7 @@ Without arguments it builds overlapping spheres and cubes sunk below Z = 0, one 
 flat open speck (two triangles, no volume), and a blank box to intersect with. With a collection it
 uses those objects instead (and the blank, if named).
 
-Runs with the blank (its bottom is the bottom), with the blank and Regrow, and without a blank
+Runs with the blank (its bottom is the bottom) and without a blank
 (a plain union: nothing is cut, there is no cut at the plate any more).
 Checks: one closed object comes out (no open or non-manifold edges), the bottom is ONE flat plane at
 the blank's bottom / the plate, nothing pokes out of the blank, the originals are unchanged, and the
@@ -181,9 +181,7 @@ def run(blank, regrow=False):
 
 
 run(blank)
-if not os.environ.get("MM_SKIP_REGROW"):
-    run(blank, regrow=True)
-run(None)
+run(None)            # (no Regrow run: the option was taken out, Alex 2026-12-01)
 check(all(snapshot(o) == before[o.name] for o in objs), "the originals are unchanged")
 
 if not args:

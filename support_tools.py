@@ -550,10 +550,18 @@ def draw_support_tools(layout, context):
     col.prop(s, "auto_shrink", text="Auto Shrink", toggle=True)
     prop_with_suffix("shrink_amount", "Shrink Amount", "mm")
     prop_with_suffix("shrink_angle_threshold", "Shrink Angle", "°")
+    # Shrink from View and Remove Scoop side by side as tiles (Alex 2026-12-01: Remove Scoop was hidden away);
+    # Remove Scoop's settings under its own heading, opened by its gear
+    from .sidebar import tile, heading, is_narrow, HEADING_ICON
+    from .remove_scoop import draw_remove_scoop_settings
     col.separator()
-    col.operator("quick_infill.shrink_from_view", text="Shrink from View", icon='FULLSCREEN_EXIT')
-    from .remove_scoop import draw_remove_scoop
-    draw_remove_scoop(col, s)
+    row = col.row(align=False)
+    wrap = is_narrow(context)
+    tile(row, "quick_infill.shrink_from_view", "Shrink from View", 'FULLSCREEN_EXIT', wrap=wrap)
+    tile(row, "quick_infill.remove_scoop", "Remove Scoop", HEADING_ICON["Remove Scoop"], wrap=wrap)
+    c = heading(col, "Remove Scoop", gear=(s, "show_remove_scoop"))
+    if s.show_remove_scoop:
+        draw_remove_scoop_settings(c, s)
 
 
 def draw_undercut_angle(col, s):

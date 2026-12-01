@@ -29,6 +29,7 @@ HEADING_ICON = {
     "Infill Presets": 'MOD_FLUIDSIM',       # Create Cavity Infill's icon (and the Infill tab's)
     "Infill Settings": 'MOD_FLUIDSIM',
     "Print Check": 'VIEWZOOM',              # the Print Check button's icon
+    "Remove Scoop": 'SELECT_SUBTRACT',      # its tile in the Support tab
 }
 
 TRIM_EDGES_ICON = 'MOD_BOOLEAN'
@@ -89,7 +90,7 @@ SETTINGS_WHERE = {
     "quick_infill.fix_undercuts": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.fix_undercuts_from_view": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.shrink_from_view": "Shrink Amount and Shrink Angle, above it in the Support tab",
-    "quick_infill.remove_scoop": "the Support tab, under Remove Scoop",
+    "quick_infill.remove_scoop": "the gear on Remove Scoop, in the Support tab",
     "quick_infill.create_outline": "Distance in the Offset tab, and Auto Decimation at the top",
     "quick_infill.heal_cavity": "the Infill tab, under Infill Presets and Infill Settings",
     "quick_infill.print_check": "the Infill tab, under Print Check",

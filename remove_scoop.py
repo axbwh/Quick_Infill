@@ -502,6 +502,12 @@ def draw_remove_scoop(col, s):
              icon='DOWNARROW_HLT' if s.show_remove_scoop else 'RIGHTARROW')
     if not s.show_remove_scoop:
         return
+    draw_remove_scoop_settings(col, s)
+    col.operator("quick_infill.remove_scoop", text="Remove Scoop", icon='MOD_BOOLEAN')
+
+
+def draw_remove_scoop_settings(col, s):
+    """Remove Scoop's settings alone (the sidebar draws its button as a tile beside Shrink from View)."""
     col.row(align=True).prop(s, "scoop_method", expand=True)
     if s.scoop_method == 'FILL':
         col.prop(s, "scoop_angle", text="View Angle")
@@ -514,7 +520,6 @@ def draw_remove_scoop(col, s):
     row = col.row(align=True)
     row.prop(s, "scoop_damage", text="Damage Cut", toggle=True)
     row.prop(s, "scoop_trim", text="Trim Edges", toggle=True)
-    col.operator("quick_infill.remove_scoop", text="Remove Scoop", icon='MOD_BOOLEAN')
 
 
 classes = (QUICKINFILL_OT_remove_scoop,)

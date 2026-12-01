@@ -446,7 +446,7 @@ class QuickInfillSettings(PropertyGroup):
     show_tools: BoolProperty(name="Show Offset Tools", default=False)
     show_support_tools: BoolProperty(name="Show Support Tools", default=False)
     show_remove_scoop: BoolProperty(name="Remove Scoop",
-                                    description="Show or fold away Remove Scoop and its settings.\n"
+                                    description="Show or hide Remove Scoop's settings.\n"
                                                 "Take the scoop Fix Undercuts made back off a stone",
                                     default=False)
     show_print_check: BoolProperty(name="Show Print Check", default=True)

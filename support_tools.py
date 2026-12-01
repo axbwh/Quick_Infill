@@ -290,7 +290,9 @@ def _fix_undercuts_spec(op, context, view_rotation=None):
     # Smart with several objects: each scoop stops at the others and joins them. That needs the
     # fill on one grid (several directions), and each object worked whole, not island by island
     together = _Together() if rest and len(objs) > 1 and len(directions) > 1 and FAST_UNDERCUTS else None
-    floor_z = undercut_floor_z(s, objs) if smart and view_rotation is None else None
+    # No floor in Quick Infill's own Fix Undercuts (Alex 2026-12-01: "just always be none"): the Floor is
+    # Ashlarize's Smart Scoop's setting, in that tool's bar
+    floor_z = None
 
     def operation(mesh, res):
         others = together.others(mesh) if together is not None else None
@@ -578,10 +580,6 @@ def draw_undercut_angle(col, s):
         row = col.row(align=True)
         for lip, _ in STRINGING_PRESETS:
             row.operator("quick_infill.stringing_preset", text=f"{lip:.2f}".rstrip("0"), depress=(active == lip)).lip = lip
-        row = col.row(align=True)
-        row.prop(s, "undercut_floor", text="Floor")
-        if s.undercut_floor == 'HEIGHT':
-            row.prop(s, "undercut_floor_z", text="")
         return
     col.row(align=True).prop(s, "undercut_angle", text="Angle")
     col.separator(factor=0.2)

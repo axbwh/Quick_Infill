@@ -29,7 +29,7 @@ HEADING_ICON = {
     "Infill Presets": 'MOD_FLUIDSIM',       # Create Cavity Infill's icon (and the Infill tab's)
     "Infill Settings": 'MOD_FLUIDSIM',
     "Print Check": 'VIEWZOOM',              # the Print Check button's icon
-    "Remove Scoop": 'SELECT_SUBTRACT',      # its tile in the Support tab
+    "Descoop": 'SELECT_SUBTRACT',           # Remove Scoop: its tile and heading in the Support tab
 }
 
 TRIM_EDGES_ICON = 'MOD_BOOLEAN'
@@ -90,7 +90,7 @@ SETTINGS_WHERE = {
     "quick_infill.fix_undercuts": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.fix_undercuts_from_view": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.shrink_from_view": "Shrink Amount and Shrink Angle, above it in the Support tab",
-    "quick_infill.remove_scoop": "the gear on Remove Scoop, in the Support tab",
+    "quick_infill.remove_scoop": "the gear on Descoop, in the Support tab",
     "quick_infill.create_outline": "Distance in the Offset tab, and Auto Decimation at the top",
     "quick_infill.heal_cavity": "the Infill tab, under Infill Presets and Infill Settings",
     "quick_infill.print_check": "the Infill tab, under Print Check",
@@ -146,14 +146,15 @@ def heading(col, text, first=False, gear=None, icon=None):
     return col.column(align=True)
 
 
-def tile(layout, op, text, icon, wrap=False):
+def tile(layout, op, text, icon, wrap=0):
     """A tile: a wide icon button with its name under it (the same operator), as Ashlarize's
-    Walls / Floor / Roof / Repack. wrap: a long name goes on two lines, uncut (a narrow sidebar)."""
+    Walls / Floor / Roof / Repack. wrap: on a narrow sidebar, a name longer than this many letters goes
+    on two lines, uncut (0: never). The tooltip keeps the operator's full name."""
     col = layout.column(align=True)
     top = col.column(align=True)
     top.scale_y = 1.5
     top.operator(op, text="", icon=icon)
-    lines = text.split(" ", 1) if wrap and len(text) > 7 and " " in text else [text]
+    lines = text.split(" ", 1) if wrap and len(text) > wrap and " " in text else [text]
     names = col.column(align=True)
     names.scale_y = 0.8 if len(lines) > 1 else 1.0
     for line in lines:
@@ -266,7 +267,7 @@ def draw_offset(col, context, s):
             if cell is None:                 # the sixth cell, empty: the grid keeps its three columns
                 row.column().label(text="")
             else:
-                tile(row, *cell, wrap=narrow)
+                tile(row, *cell, wrap=7 if narrow else 0)           # (three to a row)
         c.separator(factor=0.5)
 
     c = heading(col, "Trim Edges")

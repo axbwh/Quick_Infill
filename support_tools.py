@@ -556,10 +556,11 @@ def draw_support_tools(layout, context):
     from .remove_scoop import draw_remove_scoop_settings
     col.separator()
     row = col.row(align=False)
-    wrap = is_narrow(context)
-    tile(row, "quick_infill.shrink_from_view", "Shrink from View", 'FULLSCREEN_EXIT', wrap=wrap)
-    tile(row, "quick_infill.remove_scoop", "Remove Scoop", HEADING_ICON["Remove Scoop"], wrap=wrap)
-    c = heading(col, "Remove Scoop", gear=(s, "show_remove_scoop"))
+    wrap = 13 if is_narrow(context) else 0              # (two to a row)
+    # short names, one line each (Alex 2026-12-01); the tooltips keep Shrink from View and Remove Scoop
+    tile(row, "quick_infill.shrink_from_view", "View Shrink", 'FULLSCREEN_EXIT', wrap=wrap)
+    tile(row, "quick_infill.remove_scoop", "Descoop", HEADING_ICON["Descoop"], wrap=wrap)
+    c = heading(col, "Descoop", gear=(s, "show_remove_scoop"))
     if s.show_remove_scoop:
         draw_remove_scoop_settings(c, s)
 

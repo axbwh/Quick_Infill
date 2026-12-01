@@ -3,7 +3,7 @@ the icons on the side").
 
 On the left a thin column: the three tabs (Offset, Support, Infill), then the quick-access tools.
 On the right the presets and Auto Decimation, always there, then the open tab. Ask Before Jobs is
-in the gear on the panel's title. The same pattern as Ashlarize's sidebar; Quick Infill does not
+under the gear on the Presets line, as more options below Auto Decimation (no pop-up). The same pattern as Ashlarize's sidebar; Quick Infill does not
 import Ashlarize.
 """
 
@@ -34,14 +34,16 @@ QUICK = (
     ("quick_infill.fix_undercuts", 'MOD_SMOOTH'),
     ("quick_infill.fix_undercuts_from_view", 'HIDE_OFF'),
     None,
-    ("quick_infill.create_outline", 'MESH_PLANE'),
+    ("quick_infill.create_outline", 'MOD_OUTLINE'),      # (Alex 2026-12-01: "a better icon ... than just a square")
 )
 
-# The Offset tab's grid, two by two: (operator, name, icon)
+# The Offset tab's grid: Grow, Shrink and Remesh beside them (Alex 2026-12-01), then the two together.
+# (operator, name, icon)
 OFFSET_GRID = (
-    (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT')),
-    (("quick_infill.grow_shrink", "Grow & Shrink", 'AUTOMERGE_ON'),
-     ("quick_infill.shrink_grow", "Shrink & Grow", 'SMOOTHCURVE')),
+    (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT'),
+     ("quick_infill.remesh", "Remesh", 'ALIASED')),
+    (("quick_infill.grow_shrink", "Grow then Shrink", 'AUTOMERGE_ON'),
+     ("quick_infill.shrink_grow", "Shrink then Grow", 'SMOOTHCURVE')),
 )
 
 
@@ -55,14 +57,20 @@ def suffixed(layout, s, attr, label, suffix):
     split.label(text=suffix)
 
 
-def heading(col, text, first=False):
-    """A section: a line (except the first), its name greyed, then an aligned column."""
+def heading(col, text, first=False, gear=None):
+    """A section: a line (except the first), its name greyed, then an aligned column.
+    gear: (data, bool property): a gear at the right of the name that shows or hides more options."""
     if not first:
         col.separator(factor=0.6)
         col.separator(type='LINE')
     row = col.row()
-    row.active = False
-    row.label(text=text)
+    sub = row.row()
+    sub.active = False
+    sub.label(text=text)
+    if gear is not None:
+        g = row.row()
+        g.alignment = 'RIGHT'
+        g.prop(gear[0], gear[1], text="", icon='PREFERENCES', emboss=getattr(gear[0], gear[1]))
     return col.column(align=True)
 
 
@@ -110,7 +118,7 @@ def grid(layout, columns):
 
 def draw_top(col, s, narrow=False):
     """Presets and Auto Decimation: on every tab."""
-    c = heading(col, "Presets", first=True)
+    c = heading(col, "Presets", first=True, gear=(s, "show_job_options"))
     row = c.row(align=True)
     active = get_active_offset_preset(s)
     for key in OFFSET_PRESETS:
@@ -141,6 +149,13 @@ def draw_top(col, s, narrow=False):
     row.prop(s, "replace_original", text="Replace", icon=icons[0], toggle=True)
     row.prop(s, "process_islands", text="Islands", icon=icons[1], toggle=True)
     row.prop(s, "apply_modifiers_on_export", text="Modifiers", icon=icons[2], toggle=True)
+    if s.show_job_options:                   # the gear on the Presets line: more options, here (no pop-up)
+        c = heading(col, "More Options")
+        if narrow:                           # (its name on a line of its own, uncut)
+            c.label(text="Ask Before Jobs Over")
+            suffixed(c, s, "ask_above_seconds", "", "s")
+        else:
+            suffixed(c, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
 
 
 def title_bar(col, s):
@@ -159,14 +174,18 @@ def draw_offset(col, context, s):
     c = col.column(align=True)
     suffixed(c, s, "distance", "Distance", "mm")
     c.separator()
-    for pair in OFFSET_GRID:
+    narrow = is_narrow(context)
+    for line in OFFSET_GRID:
+        if narrow and len(line) == 2:        # (narrow: the long names, a wide button each, uncut)
+            col2 = c.column(align=True)
+            col2.scale_y = 1.5
+            for op, text, icon in line:
+                col2.operator(op, text=text, icon=icon)
+            continue
         row = c.row(align=False)
-        for op, text, icon in pair:
+        for op, text, icon in line:
             tile(row, op, text, icon)
         c.separator(factor=0.5)
-    row = c.row(align=True)
-    row.scale_y = 1.2
-    row.operator("quick_infill.remesh", text="Remesh", icon='ALIASED')
 
     c = heading(col, "Trim Edges")
     c.row(align=True).prop(s, "trim_edges_method", expand=True)
@@ -228,31 +247,12 @@ def draw_infill(col, context, s):
 TAB_DRAW = {'OFFSET': draw_offset, 'SUPPORT': draw_support, 'INFILL': draw_infill}
 
 
-class QUICKINFILL_PT_job_settings(Panel):
-    """The gear on the panel's title: Ask Before Jobs"""
-    bl_label = "Jobs"
-    bl_idname = "QUICKINFILL_PT_job_settings"
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'HEADER'
-    bl_description = "Job settings.\nAsk before starting a job that will take long"
-    bl_ui_units_x = 12
-
-    def draw(self, context):
-        s = context.scene.quick_infill_settings
-        col = self.layout.column()
-        col.label(text="Jobs")
-        suffixed(col, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
-
-
 class QUICKINFILL_PT_sidebar(Panel):
     bl_label = "Quick Infill"
     bl_idname = "QUICKINFILL_PT_sidebar"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = "Quick Infill"
-
-    def draw_header_preset(self, context):
-        self.layout.popover(QUICKINFILL_PT_job_settings.bl_idname, text="", icon='PREFERENCES')
 
     def draw(self, context):
         s = context.scene.quick_infill_settings
@@ -266,7 +266,7 @@ class QUICKINFILL_PT_sidebar(Panel):
         TAB_DRAW[s.sidebar_tab](body, context, s)
 
 
-classes = (QUICKINFILL_PT_job_settings, QUICKINFILL_PT_sidebar)
+classes = (QUICKINFILL_PT_sidebar,)
 
 
 def register():

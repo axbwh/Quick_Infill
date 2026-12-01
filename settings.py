@@ -428,12 +428,17 @@ class QuickInfillSettings(PropertyGroup):
     sidebar_tab: EnumProperty(
         name="Tab", description="The open tab of the Quick Infill sidebar",
         items=[
-            ("OFFSET", "Offset Tools", "Grow, Shrink, the two together, Remesh and Trim Edges' settings", 'MOD_THICKNESS', 0),
+            ("OFFSET", "Offset Tools", "Grow, Shrink, Remesh, the two together and Trim Edges' settings", 'MOD_THICKNESS', 0),
             ("SUPPORT", "Support Tools", "Fix Undercuts and its settings, Shrink from View and Remove Scoop", 'SORTSIZE', 1),
             ("INFILL", "Infill Tools", "Create Cavity Infill and its settings, then Print Check, Seal Cavities "
                                        "and Merge and Finalize", 'MOD_FLUIDSIM', 2),
         ],
         default="OFFSET",
+    )
+    show_job_options: BoolProperty(
+        name="More Options", description="Show or hide more options under Auto Decimation.\n"
+                                          "Ask Before Jobs Over: the longest a job may take before you are asked",
+        default=False,
     )
     show_voxel_tools_menu: BoolProperty(name="Show Voxel Tools", default=True)
     show_infill_tools_menu: BoolProperty(name="Show Infill Tools", default=True)

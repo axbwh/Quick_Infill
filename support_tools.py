@@ -540,12 +540,8 @@ def draw_support_tools(layout, context):
     col.separator()
     draw_undercut_angle(col, s)
     col.separator()
-    from .sidebar import is_narrow
-    row = col.column(align=True) if is_narrow(context) else col.row(align=True)   # (narrow: one above the other)
-    row.scale_y = 1.4
-    row.operator("quick_infill.fix_undercuts", text="Fix Undercuts", icon='MOD_SMOOTH')
-    row.operator("quick_infill.fix_undercuts_from_view", text="From View", icon='HIDE_OFF')
-    if s.undercut_smart:                     # what the scoop prints like, on one line under the buttons
+    # (Fix Undercuts and From View are in the side column; their icons head this tab, Alex 2026-12-01)
+    if s.undercut_smart:                     # what the scoop prints like, on one line
         row = col.row(align=True)
         row.active = False
         row.alignment = 'CENTER'

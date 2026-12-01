@@ -180,11 +180,16 @@ _heads = []
 for _tab in ('OFFSET', 'SUPPORT', 'INFILL'):
     _l = drawn(_tab)
     _item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == _tab)
-    _heads.append(("label", "", _item.icon) in _l)
+    _want = sb.HEADING_ICON.get(_item.name, _item.icon)
+    _heads.append(all(("label", "", i) in _l for i in ((_want,) if isinstance(_want, str) else _want)))
     for _name, _icon in sb.HEADING_ICON.items():
         if ("label", _name, 'NONE') in _l:
-            _heads.append(("label", "", _icon) in _l)
-check(all(_heads), "every heading has its tool's icon; each tab's heading its tab's icon (%d)" % len(_heads))
+            _heads.append(all(("label", "", i) in _l for i in ((_icon,) if isinstance(_icon, str) else _icon)))
+    if _tab == 'SUPPORT':
+        _ops = [e[1] for e in _l if e[0] == "op"]
+        _heads.append(_ops.count("quick_infill.fix_undercuts") == 1)       # (only in the side column)
+check(all(_heads), "every heading has its tools' icons (Offset: Trim Edges, Create Outline; Support: Fix Undercuts, "
+                   "From View, which are only in the side column) (%d)" % len(_heads))
 _missing = [k for k in sb.SETTINGS_WHERE if "Settings: " not in (op_tip(k) or "")]
 _side = [q[0] for q in sb.QUICK if not isinstance(q, str)] + [c[0] for line in sb.OFFSET_GRID for c in line]
 check(not _missing and all(k in sb.SETTINGS_WHERE for k in _side),

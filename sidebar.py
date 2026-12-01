@@ -52,6 +52,14 @@ QUICK = (
     ("quick_infill.create_outline", 'MOD_OUTLINE'),      # (Alex 2026-12-01: "a better icon ... than just a square")
 )
 
+_QUICK_ICON = dict(q for q in QUICK if not isinstance(q, str))
+# The tab headings show the side column's tools that read that tab's settings (Alex 2026-12-01: "headers ...
+# take multiple icons ... it shows you like these are the 2 tools in the sidebar that use this"):
+HEADING_ICON["Offset Tools"] = (_QUICK_ICON["quick_infill.trim_edges"],       # Distance: Trim Edges (Round)
+                                _QUICK_ICON["quick_infill.create_outline"])   # and Create Outline
+HEADING_ICON["Support Tools"] = (_QUICK_ICON["quick_infill.fix_undercuts"],
+                                 _QUICK_ICON["quick_infill.fix_undercuts_from_view"])
+
 # The Offset tab's grid of six (Alex 2026-12-01): Grow, Shrink, Remesh, then Fill (grow then shrink), Clean
 # (shrink then grow) and Trim Thin (also in the side column). (operator, name, icon)
 OFFSET_GRID = (
@@ -76,7 +84,7 @@ SETTINGS_WHERE = {
     "quick_infill.shrink_grow": "Distance in the Offset tab; " + TOP,
     "quick_infill.remesh": TOP,
     "quick_infill.trim_thin": TOP,
-    "quick_infill.trim_edges": "the Offset tab, under Trim Edges; " + TOP,
+    "quick_infill.trim_edges": "the Offset tab: Trim Edges, and Distance (Round); " + TOP,
     "quick_infill.fix_undercuts": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.fix_undercuts_from_view": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
     "quick_infill.shrink_from_view": "Shrink Amount and Shrink Angle, above it in the Support tab",
@@ -119,10 +127,13 @@ def heading(col, text, first=False, gear=None, icon=None):
         col.separator(type='LINE')
     row = col.row()
     icon = HEADING_ICON.get(text, 'NONE') if icon is None else icon
-    if icon != 'NONE':                       # the icon at full strength, as the tab title's swatch
+    icons = (icon,) if isinstance(icon, str) else tuple(icon)
+    for i in icons:                          # the icons at full strength; several: each tool that uses the section
+        if i == 'NONE':
+            continue
         ic = row.row()
         ic.ui_units_x = 1.0
-        ic.label(text="", icon=icon)
+        ic.label(text="", icon=i)
     sub = row.row()
     sub.active = False
     sub.label(text=text)
@@ -236,9 +247,10 @@ def draw_top(col, s, narrow=False):
 
 
 def title_bar(col, s):
-    """The open tab's name with the tab's own icon, as a heading like Trim Edges' (Alex 2026-12-01: no box)."""
+    """The open tab's name, as a heading like Trim Edges' (Alex 2026-12-01: no box). Its icons: the side
+    column's tools that use the tab's settings (HEADING_ICON), else the tab's own icon."""
     item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == s.sidebar_tab)
-    heading(col, item.name, icon=item.icon)
+    heading(col, item.name, icon=HEADING_ICON.get(item.name, item.icon))
 
 
 def draw_offset(col, context, s):

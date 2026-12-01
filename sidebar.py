@@ -63,6 +63,44 @@ OFFSET_GRID = (
 )
 
 
+# Where each button's settings are, added to its tooltip (Alex 2026-12-01: "the tooltip when hovering any
+# icons should tell you where the options are for it"). Set on the operators before they register.
+TOP = "Voxel Size and Auto Decimation at the top"
+SETTINGS_WHERE = {
+    "quick_infill.voxel_intersect": TOP,
+    "quick_infill.voxel_union": TOP,
+    "quick_infill.voxel_diff": TOP,
+    "quick_infill.grow": "Distance in the Offset tab; " + TOP,
+    "quick_infill.shrink": "Distance in the Offset tab; " + TOP,
+    "quick_infill.grow_shrink": "Distance in the Offset tab; " + TOP,
+    "quick_infill.shrink_grow": "Distance in the Offset tab; " + TOP,
+    "quick_infill.remesh": TOP,
+    "quick_infill.trim_thin": TOP,
+    "quick_infill.trim_edges": "the Offset tab, under Trim Edges; " + TOP,
+    "quick_infill.fix_undercuts": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
+    "quick_infill.fix_undercuts_from_view": "the Support tab (Directions, Smart or Angle, Auto Shrink); " + TOP,
+    "quick_infill.shrink_from_view": "Shrink Amount and Shrink Angle, above it in the Support tab",
+    "quick_infill.remove_scoop": "the Support tab, under Remove Scoop",
+    "quick_infill.create_outline": "Distance in the Offset tab, and Auto Decimation at the top",
+    "quick_infill.heal_cavity": "the Infill tab, under Infill Presets and Infill Settings",
+    "quick_infill.print_check": "the Infill tab, under Print Check",
+    "quick_infill.seal_cavities": "the Infill tab, under Print Check",
+    "quick_infill.make_manifold": "Intersect With, under it in the Infill tab",
+}
+WHERE_MARK = "\nSettings: "
+
+
+def add_settings_where(classes):
+    """Add 'Settings: where' to the tooltip of each of these operator classes that SETTINGS_WHERE names."""
+    for cls in classes:
+        where = SETTINGS_WHERE.get(getattr(cls, "bl_idname", ""))
+        if where is None:
+            continue
+        tip = getattr(cls, "bl_description", None) or (cls.__doc__ or "").strip()
+        if WHERE_MARK not in tip:
+            cls.bl_description = tip.rstrip(".") + "." + WHERE_MARK + where
+
+
 def suffixed(layout, s, attr, label, suffix):
     """A field with its unit after it."""
     split = layout.split(factor=0.85, align=True)

@@ -20,6 +20,8 @@ _modules = (settings, tools_operators, support_tools, remove_scoop, heal_cavity,
 def register():
     # meshlib is imported on the first tool use, not here, so Blender starts
     # (and quits) exactly as before for sessions that never use Quick Infill.
+    for m in _modules:                  # (each button's tooltip says where its settings are)
+        sidebar.add_settings_where(getattr(m, "classes", ()))
     for m in _modules:
         m.register()
 

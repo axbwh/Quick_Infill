@@ -178,6 +178,10 @@ for _tab in ('OFFSET', 'SUPPORT', 'INFILL'):
         if ("label", _name, 'NONE') in _l:
             _heads.append(("label", "", _icon) in _l)
 check(all(_heads), "every heading has its tool's icon; each tab's heading its tab's icon (%d)" % len(_heads))
+_missing = [k for k in sb.SETTINGS_WHERE if "Settings: " not in (op_tip(k) or "")]
+_side = [q[0] for q in sb.QUICK if not isinstance(q, str)] + [c[0] for line in sb.OFFSET_GRID for c in line]
+check(not _missing and all(k in sb.SETTINGS_WHERE for k in _side),
+      "every icon's tooltip says where its settings are %s" % (_missing or ""))
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Fill / Clean (Blender units; Quick Infill reads 1 unit as 10 mm) ----

@@ -151,6 +151,9 @@ class QUICKINFILL_OT_heal_cavity(ModalJobMixin, Operator):
         return JobSpec(prepare, compute, finish, items=len(objs))
 
 
+classes = (QUICKINFILL_OT_heal_cavity,)        # (read by sidebar.add_settings_where)
+
+
 def register():
     bpy.utils.register_class(QUICKINFILL_OT_heal_cavity)
 

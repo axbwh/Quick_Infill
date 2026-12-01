@@ -167,7 +167,7 @@ class QuickInfillSettings(PropertyGroup):
     active_offset_preset: EnumProperty(
         name="Active Offset Preset",
         items=[("NONE", "None", ""), ("STONE", "Stone", ""), ("DETAIL", "Detail", ""), ("FINE", "Fine", ""), ("MINI", "Mini", ""),
-               ("COARSE", "Coarse", "")],
+               ("COARSE", "Coarse", ""), ("LARGE", "Large", "")],
         default="STONE", options={'HIDDEN'},
     )
 

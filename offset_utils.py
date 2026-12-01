@@ -25,6 +25,8 @@ OFFSET_PRESETS = {
     'MINI': {"voxel": 0.025, "distance": 0.2, "x": 0.25, "ratio": 0.04},
     # Alex 2026-12-01: "a coarse preset ... 0.25, ratio 0.03, distance 0.2" (last, so the tag indices stay)
     'COARSE': {"voxel": 0.25, "distance": 0.2, "x": 0.25, "ratio": 0.03},
+    # Alex 2026-12-01: "large preset ... 0.4 resolution. Ratio probably 0.3. And distance 3"
+    'LARGE': {"voxel": 0.4, "distance": 3.0, "x": 0.25, "ratio": 0.3},
 }
 
 # Resolution tags: (voxel size, decimation ratio). Order defines the tag index
@@ -62,13 +64,14 @@ class MeshCollapsedError(Exception):
 def nearest_resolution_tag(voxel_size: float) -> str:
     """Bucket a voxel size into the closest known resolution tag.
 
-    Anything above COARSE_RESOLUTION_THRESHOLD is Coarse. A small epsilon
+    Anything above COARSE_RESOLUTION_THRESHOLD is Coarse or Large. A small epsilon
     keeps float32 round-off (0.1 read back as 0.100000001) out of Coarse.
     """
     voxel_size = float(voxel_size)
-    if voxel_size > COARSE_RESOLUTION_THRESHOLD + 1e-6:
-        return 'COARSE'
-    fine_tags = [name for name in RESOLUTION_TAG_ORDER if name != 'COARSE']
+    coarse_tags = ('COARSE', 'LARGE')
+    if voxel_size > COARSE_RESOLUTION_THRESHOLD + 1e-6:      # Coarse or Large, whichever is nearer
+        return min(coarse_tags, key=lambda name: abs(RESOLUTION_PRESETS[name][0] - voxel_size))
+    fine_tags = [name for name in RESOLUTION_TAG_ORDER if name not in coarse_tags]
     return min(fine_tags, key=lambda name: abs(RESOLUTION_PRESETS[name][0] - voxel_size))
 
 

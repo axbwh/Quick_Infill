@@ -32,8 +32,8 @@ HEADING_ICON = {
 }
 
 TRIM_EDGES_ICON = 'MOD_BOOLEAN'
-# The presets, coarsest first (Coarse added 2026-12-01)
-PRESET_ORDER = ['COARSE'] + [k for k in OFFSET_PRESETS if k != 'COARSE']
+# The presets, coarsest first (Coarse and Large added 2026-12-01)
+PRESET_ORDER = ['LARGE', 'COARSE'] + [k for k in OFFSET_PRESETS if k not in ('LARGE', 'COARSE')]
 
 # Quick access, top to bottom: (operator, icon), and a group's small header as a string (Alex 2026-12-01:
 # "have a header bool, trim, scoop ... and 2D for the create outline"). Each button's tooltip is its operator's.

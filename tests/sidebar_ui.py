@@ -159,7 +159,7 @@ ops = [e[1] for e in log if e[0] == "op"]
 check(ops.index("quick_infill.remesh") == ops.index("quick_infill.shrink") + 2,
       "Offset: Remesh right beside Grow and Shrink")
 check(("label", "", sb.TRIM_EDGES_ICON) in log and ("label", "Trim Edges", 'NONE') in log, "Trim Edges' heading has the Trim Edges icon")
-check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim Thin"], "Offset grid: Fill, Clean, Trim Thin under Grow, Shrink, Remesh")
+check([c[1] for c in sb.OFFSET_GRID[1]] == ["Fill", "Clean", "Trim"], "Offset grid: Fill, Clean, Trim (Thin) under Grow, Shrink, Remesh")
 check(dict(q for q in sb.QUICK if not isinstance(q, str))["quick_infill.create_outline"] != 'MESH_PLANE', "Create Outline has an outline icon")
 
 # ---- Fill / Clean (Blender units; Quick Infill reads 1 unit as 10 mm) ----

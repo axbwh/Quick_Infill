@@ -48,7 +48,7 @@ OFFSET_GRID = (
      ("quick_infill.remesh", "Remesh", 'ALIASED')),
     (("quick_infill.grow_shrink", "Fill", 'PROP_CON'),
      ("quick_infill.shrink_grow", "Clean", 'PROP_OFF'),
-     ("quick_infill.trim_thin", "Trim Thin", 'MOD_WARP')),
+     ("quick_infill.trim_thin", "Trim", 'MOD_WARP')),      # (hover: Trim Thin)
 )
 
 

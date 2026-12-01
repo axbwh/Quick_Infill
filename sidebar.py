@@ -22,7 +22,6 @@ NARROW_BELOW = 380
 # Every heading carries the icon of the tool or tab it belongs to, the same icon as that tool's button or
 # tab, so it is clear what uses what (Alex 2026-12-01). The tab headings carry their tab's own icon.
 HEADING_ICON = {
-    "More Options": 'PREFERENCES',          # the gear that opens it
     "Presets": 'MOD_REMESH',
     "Auto Decimation": 'MOD_DECIM',
     "Trim Edges": 'MOD_BOOLEAN',            # = TRIM_EDGES_ICON, the quick-access button
@@ -209,15 +208,15 @@ def grid(layout, columns):
 
 
 def draw_top(col, s, narrow=False):
-    """More Options (the gear's), Presets and Auto Decimation: on every tab."""
-    if s.show_job_options:                   # the gear on the Presets line opens them above it (no pop-up)
-        c = heading(col, "More Options", first=True)
-        if narrow:                           # (its name on a line of its own, uncut)
+    """Presets (with the gear's options) and Auto Decimation: on every tab."""
+    c = heading(col, "Presets", first=True, gear=(s, "show_job_options"))
+    if s.show_job_options:                   # the gear opens them right under itself, in Presets (no pop-up;
+        if narrow:                           # Alex 2026-12-01: the gear must not move when clicked)
             c.label(text="Ask Before Jobs Over")
             suffixed(c, s, "ask_above_seconds", "", "s")
         else:
             suffixed(c, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
-    c = heading(col, "Presets", first=not s.show_job_options, gear=(s, "show_job_options"))
+        c.separator(factor=0.5)
     row = grid(c, 3) if narrow else c.row(align=True)        # (narrow: five do not fit on one line)
     active = get_active_offset_preset(s)
     for key in PRESET_ORDER:

@@ -152,9 +152,9 @@ check(all(e[2] in ICONS for e in narrow) and [e[:2] for e in narrow] == [e[:2] f
 s.show_job_options = True
 log = drawn('OFFSET')
 props = [e[1][1] for e in log if e[0] == "prop"]
-check("ask_above_seconds" in props and props.index("ask_above_seconds") < props.index("show_job_options")
-      and props.index("ask_above_seconds") < props.index("shared_voxel_size"),
-      "the gear opened: Ask Before Jobs above the Presets")
+check("ask_above_seconds" in props and props.index("show_job_options") < props.index("ask_above_seconds")
+      < props.index("shared_voxel_size"),
+      "the gear opened: Ask Before Jobs right under the gear, inside Presets")
 check(sum(1 for e in log if e[0] == "prop" and e[1][1] == "replace_original") == 2,
       "Replace, Islands, Modifiers are tiles (icon, then name)")
 s.show_job_options = False

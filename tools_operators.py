@@ -240,21 +240,21 @@ class _TwoOffsets(_FlatAwareOffset):
 
 class QUICKINFILL_OT_grow_shrink(_TwoOffsets, Operator):
     bl_idname = "quick_infill.grow_shrink"
-    bl_label = "Grow then Shrink"
+    bl_label = "Grow / Shrink"
     bl_description = ("Grow the selected meshes by Distance, then shrink them back by Distance.\n"
                       "Closes gaps and fills grooves narrower than twice Distance; the rest keeps its size. "
                       "Each object is worked on its own")
-    suffix, label = "_GrowShrink", "Grow then Shrink"
+    suffix, label = "_GrowShrink", "Grow / Shrink"
     signs = (1.0, -1.0)
 
 
 class QUICKINFILL_OT_shrink_grow(_TwoOffsets, Operator):
     bl_idname = "quick_infill.shrink_grow"
-    bl_label = "Shrink then Grow"
+    bl_label = "Shrink / Grow"
     bl_description = ("Shrink the selected meshes by Distance, then grow them back by Distance.\n"
                       "Takes off parts thinner than twice Distance and rounds sharp edges; the rest keeps its "
                       "size. Each object is worked on its own")
-    suffix, label = "_ShrinkGrow", "Shrink then Grow"
+    suffix, label = "_ShrinkGrow", "Shrink / Grow"
     est_grow = 0.0
     signs = (-1.0, 1.0)
 

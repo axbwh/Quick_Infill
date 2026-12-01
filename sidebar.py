@@ -37,13 +37,13 @@ QUICK = (
     ("quick_infill.create_outline", 'MOD_OUTLINE'),      # (Alex 2026-12-01: "a better icon ... than just a square")
 )
 
-# The Offset tab's grid: Grow, Shrink and Remesh beside them (Alex 2026-12-01), then the two together.
-# (operator, name, icon)
+# The Offset tab's grid of six, five filled (Alex 2026-12-01): Grow, Shrink, Remesh, then Grow / Shrink and
+# Shrink / Grow. (operator, name, icon); None: an empty cell.
 OFFSET_GRID = (
     (("quick_infill.grow", "Grow", 'FULLSCREEN_ENTER'), ("quick_infill.shrink", "Shrink", 'FULLSCREEN_EXIT'),
      ("quick_infill.remesh", "Remesh", 'ALIASED')),
-    (("quick_infill.grow_shrink", "Grow then Shrink", 'PROP_CON'),
-     ("quick_infill.shrink_grow", "Shrink then Grow", 'PROP_OFF')),
+    (("quick_infill.grow_shrink", "Grow / Shrink", 'PROP_CON'),
+     ("quick_infill.shrink_grow", "Shrink / Grow", 'PROP_OFF'), None),
 )
 
 
@@ -74,14 +74,28 @@ def heading(col, text, first=False, gear=None):
     return col.column(align=True)
 
 
-def tile(layout, op, text, icon):
+def tile(layout, op, text, icon, wrap=False):
     """A tile: a wide icon button with its name under it (the same operator), as Ashlarize's
-    Walls / Floor / Roof / Repack."""
+    Walls / Floor / Roof / Repack. wrap: a name with " / " goes on two lines (a narrow sidebar)."""
     col = layout.column(align=True)
     top = col.column(align=True)
     top.scale_y = 1.5
     top.operator(op, text="", icon=icon)
-    col.operator(op, text=text, emboss=False)
+    lines = text.replace(" / ", " /|").split("|") if wrap else [text]
+    names = col.column(align=True)
+    names.scale_y = 0.8 if len(lines) > 1 else 1.0
+    for line in lines:
+        names.operator(op, text=line, emboss=False)
+    return col
+
+
+def prop_tile(layout, data, attr, text, icon):
+    """A switch drawn as a tile: the icon on top, its name under it (both switch it)."""
+    col = layout.column(align=True)
+    top = col.column(align=True)
+    top.scale_y = 1.5
+    top.prop(data, attr, text="", icon=icon, toggle=True)
+    col.prop(data, attr, text=text, toggle=True, emboss=False)
     return col
 
 
@@ -117,8 +131,15 @@ def grid(layout, columns):
 
 
 def draw_top(col, s, narrow=False):
-    """Presets and Auto Decimation: on every tab."""
-    c = heading(col, "Presets", first=True, gear=(s, "show_job_options"))
+    """More Options (the gear's), Presets and Auto Decimation: on every tab."""
+    if s.show_job_options:                   # the gear on the Presets line opens them above it (no pop-up)
+        c = heading(col, "More Options", first=True)
+        if narrow:                           # (its name on a line of its own, uncut)
+            c.label(text="Ask Before Jobs Over")
+            suffixed(c, s, "ask_above_seconds", "", "s")
+        else:
+            suffixed(c, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
+    c = heading(col, "Presets", first=not s.show_job_options, gear=(s, "show_job_options"))
     row = c.row(align=True)
     active = get_active_offset_preset(s)
     for key in OFFSET_PRESETS:
@@ -143,19 +164,11 @@ def draw_top(col, s, narrow=False):
     sub.active = s.decimate_mode == 'VOXEL_RATIO'
     sub.prop(s, "decimation_ratio", text="Ratio")
     c.separator(factor=0.5)
-    row = c.row(align=True)
-    icons = ('NONE',) * 3 if narrow else (
-        'PASTEDOWN', 'GEOMETRY_SET', 'MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
-    row.prop(s, "replace_original", text="Replace", icon=icons[0], toggle=True)
-    row.prop(s, "process_islands", text="Islands", icon=icons[1], toggle=True)
-    row.prop(s, "apply_modifiers_on_export", text="Modifiers", icon=icons[2], toggle=True)
-    if s.show_job_options:                   # the gear on the Presets line: more options, here (no pop-up)
-        c = heading(col, "More Options")
-        if narrow:                           # (its name on a line of its own, uncut)
-            c.label(text="Ask Before Jobs Over")
-            suffixed(c, s, "ask_above_seconds", "", "s")
-        else:
-            suffixed(c, s, "ask_above_seconds", "Ask Before Jobs Over", "s")
+    row = c.row(align=False)                 # tiles, as Grow / Shrink / Remesh (Alex 2026-12-01)
+    prop_tile(row, s, "replace_original", "Replace", 'PASTEDOWN')
+    prop_tile(row, s, "process_islands", "Islands", 'GEOMETRY_SET')
+    prop_tile(row, s, "apply_modifiers_on_export", "Modifiers",
+              'MODIFIER_ON' if s.apply_modifiers_on_export else 'MODIFIER_OFF')
 
 
 def title_bar(col, s):
@@ -176,15 +189,12 @@ def draw_offset(col, context, s):
     c.separator()
     narrow = is_narrow(context)
     for line in OFFSET_GRID:
-        if narrow and len(line) == 2:        # (narrow: the long names, a wide button each, uncut)
-            col2 = c.column(align=True)
-            col2.scale_y = 1.5
-            for op, text, icon in line:
-                col2.operator(op, text=text, icon=icon)
-            continue
         row = c.row(align=False)
-        for op, text, icon in line:
-            tile(row, op, text, icon)
+        for cell in line:
+            if cell is None:                 # the sixth cell, empty: the grid keeps its three columns
+                row.column().label(text="")
+            else:
+                tile(row, *cell, wrap=narrow)
         c.separator(factor=0.5)
 
     c = heading(col, "Trim Edges")

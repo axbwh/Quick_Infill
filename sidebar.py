@@ -188,15 +188,9 @@ def draw_top(col, s, narrow=False):
 
 
 def title_bar(col, s):
-    """The open tab's swatch, icon and name in a box, under a line: where the tab's own tools start."""
+    """The open tab's name with its swatch, as a heading like Trim Edges' (Alex 2026-12-01: no box)."""
     item = next(i for i in s.bl_rna.properties["sidebar_tab"].enum_items if i.identifier == s.sidebar_tab)
-    col.separator(factor=1.2)
-    col.separator(type='LINE')
-    col.separator(factor=0.4)
-    row = col.box().row()
-    row.scale_y = 1.4
-    row.label(text=item.name, icon=TAB_SWATCH[s.sidebar_tab])
-    col.separator(factor=0.4)
+    heading(col, item.name, icon=TAB_SWATCH[s.sidebar_tab])
 
 
 def draw_offset(col, context, s):

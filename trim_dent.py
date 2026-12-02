@@ -1267,25 +1267,26 @@ SIZE_REACH = 8.0   # mesh units (mm): the offset reach size_voxel leaves room fo
 
 
 def size_voxel(size):
-    """Auto Detail's voxel for a part too big for the Stone preset (Alex 2026-12-02: "auto-detail should realize if
-    something is too big and use the coarse or large preset ... it could even like step up from between coarse and
-    large"): Coarse's voxel if its grid (with SIZE_REACH round the box) fits offset_utils.VOXEL_BUDGET, else the
-    smallest voxel from Coarse's up to Large's whose grid fits (any size in between, to 0.001), Large's at most (if
-    even that is over, the offset's own check refuses it with a clear error). Pure arithmetic on the box: nothing is
-    voxelised. (voxel, ratio): the ratio of an in-between voxel interpolated linearly between Coarse's and Large's
-    (Auto Detail decimates by error, not by it)."""
+    """Auto Detail's voxel for a part's size (Alex 2026-12-02: "auto-detail should realize if something is too big and
+    use the coarse or large preset"; then "if it's too big for Stone, it'd be nice if it stepped up gradually. So it
+    goes Stone and steps up smoothly to Coarse"): Stone's voxel if its grid (with SIZE_REACH round the box) fits
+    offset_utils.VOXEL_BUDGET, else the smallest voxel above it that fits (to 0.001, any size in between: through
+    Coarse's and on to Large's), Large's at most (if even that is over, the offset's own check refuses it with a clear
+    error). Pure arithmetic on the box: nothing is voxelised. (voxel, ratio): the ratio of an in-between voxel
+    interpolated linearly along Stone -> Coarse -> Large (info only: Auto Detail decimates by error, not by it)."""
     from .offset_utils import RESOLUTION_PRESETS, VOXEL_BUDGET, grid_voxels
-    (c, cr), (lg, lr) = RESOLUTION_PRESETS['COARSE'], RESOLUTION_PRESETS['LARGE']
-    if grid_voxels(size, c, SIZE_REACH) <= VOXEL_BUDGET:
-        return c, cr
-    if grid_voxels(size, lg, SIZE_REACH) > VOXEL_BUDGET:
-        return lg, lr
-    lo, hi = c, lg                           # (lo over the budget, hi within it; the grid only shrinks as the voxel grows)
-    while hi - lo > 1e-4:
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if grid_voxels(size, mid, SIZE_REACH) > VOXEL_BUDGET else (lo, mid)
-    v = min(lg, math.ceil(hi * 1000.0 - 1e-9) / 1000.0)
-    return v, cr + (lr - cr) * (v - c) / (lg - c)
+    st, c, lg = (RESOLUTION_PRESETS[k] for k in ('STONE', 'COARSE', 'LARGE'))
+    if grid_voxels(size, st[0], SIZE_REACH) <= VOXEL_BUDGET:
+        return st
+    if grid_voxels(size, lg[0], SIZE_REACH) > VOXEL_BUDGET:
+        return lg
+    lo, hi = round(st[0] * 1000), round(lg[0] * 1000)   # (in 0.001s: lo over the budget, hi within it; the grid only
+    while hi - lo > 1:                                     # shrinks as the voxel grows)
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if grid_voxels(size, mid / 1000.0, SIZE_REACH) > VOXEL_BUDGET else (lo, mid)
+    v = hi / 1000.0
+    (a, ra), (b, rb) = (st, c) if v <= c[0] else (c, lg)
+    return v, ra + (rb - ra) * (v - a) / (b - a)
 
 
 def detail_tag(m, unit=1.0, info=None):
@@ -1296,15 +1297,17 @@ def detail_tag(m, unit=1.0, info=None):
         DETAIL_TOL of the part (a carved capital needs a fine one, a plain block does not), and
       * keeps its thin features through Trim Thin: the voxel at most RES_SHARE of the 10th percentile thickness.
     Else the finest. Only presets whose grid fits offset_utils.VOXEL_BUDGET are tried, worked out from the part's box
-    before anything is voxelised; a part too big for STONE gets COARSE, or a voxel stepped up towards LARGE
-    (size_voxel), untried (Alex 2026-12-02: a 15 BU merged infill remeshed at Stone filled the GPU and crashed
-    Blender). (tag, voxel) in the mesh's units."""
+    before anything is voxelised; a part too big for STONE (with room for Fill's offsets, SIZE_REACH) gets the
+    smallest voxel above Stone's that fits (size_voxel: a smooth step up through COARSE to LARGE), untried: no preset
+    finer than STONE fits it either, so the trials could only ever pick that one voxel (Alex 2026-12-02: a 15 BU
+    merged infill remeshed at Stone filled the GPU and crashed Blender). (tag, voxel) in the mesh's units; the tag of
+    a stepped-up voxel is nearest_resolution_tag's (STONE up to 0.1, then COARSE or LARGE, whichever is nearer)."""
     from .offset_utils import (RESOLUTION_PRESETS, cuda_offset, auto_decimate, face_count, grid_voxels, VOXEL_BUDGET,
                                nearest_resolution_tag, mesh_size)
     info = {} if info is None else info
     size = mesh_size(m)
-    if grid_voxels(size, RESOLUTION_PRESETS['STONE'][0]) > VOXEL_BUDGET:
-        vox, ratio = size_voxel(size)
+    vox, ratio = size_voxel(size)
+    if vox > RESOLUTION_PRESETS['STONE'][0]:
         info["detail"] = {"too_big": [round(float(x) / unit, 3) for x in size]}
         info["ratio"] = ratio
         return nearest_resolution_tag(vox), vox

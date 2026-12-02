@@ -1,17 +1,20 @@
 """-b: Auto Detail on a part too big for the Stone voxel, and the voxel grid check (Alex 2026-12-02: Fill with Auto
 Detail on a whole merged infill, ~153 x 145 x 132 mm, remeshed it at Stone's 0.075: a 7e9-voxel grid filled the GPU
 and crashed Blender; "auto-detail should realize if something is too big and use the coarse or large preset ... it
-could even like step up from between coarse and large").
+could even like step up from between coarse and large"; then "if it's too big for Stone, it'd be nice if it
+stepped up gradually. So it goes Stone and steps up smoothly to Coarse").
 
     blender -b --python tests/auto_detail_size.py -- <merged.npz> <row_parts.npz>
 
 merged.npz: the big part (v: vertices in Blender units, world space; t: triangles), e.g. Alex's PR_MergedInfill.
 row_parts.npz: the pillar-row parts (as tests/auto_detail.py). Checks:
-  1. the big part: Auto Detail picks Coarse from its size, without voxelising it at a finer voxel; Fill (Coarse
-     preset, Smart + Auto Detail on) finishes, the result is tagged Coarse and no meshlib offset finer than 0.25 ran;
+  1. the big part: Auto Detail picks the smallest voxel above Stone's that fits (0.127 for PR_MergedInfill, worked
+     out here by a plain 0.001 scan) from its size, without voxelising it; Fill (Coarse preset, Smart + Auto Detail
+     on) finishes, the result carries that voxel's tag and no meshlib offset finer than it ran;
   2. a few normal stones get the tag they got before this change (main 5b8a3f0);
-  3. the step from Coarse up to Large for a bigger part, and the grid check: an over-budget offset, voxel boolean and
-     weighted shell raise VoxelGridTooBig and meshlib is never called.
+  3. the step up: a box just too big for Stone gets a voxel just above 0.075, growing boxes get growing voxels (no
+     jump at Stone, Coarse or anywhere), a bigger one between Coarse and Large, Large's at most; and the grid check:
+     an over-budget offset, voxel boolean and weighted shell raise VoxelGridTooBig and meshlib is never called.
 Loads the Quick Infill this file sits in (whatever copy is enabled is set aside). Nothing is saved."""
 import importlib
 import os
@@ -73,7 +76,17 @@ def _logged(k):
 for _k in _real:
     setattr(mm, _k, _logged(_k))
 
-COARSE, LARGE = ou.RESOLUTION_PRESETS['COARSE'], ou.RESOLUTION_PRESETS['LARGE']
+STONE, COARSE, LARGE = (ou.RESOLUTION_PRESETS[k] for k in ('STONE', 'COARSE', 'LARGE'))
+R = td.SIZE_REACH
+
+
+def scan_voxel(size):
+    """The smallest voxel (0.001 steps up from Stone's) whose grid with the reach fits: size_voxel's answer, by hand."""
+    k = int(round(STONE[0] * 1000))
+    while k < int(round(LARGE[0] * 1000)) and ou.grid_voxels(size, k / 1000.0, R) > ou.VOXEL_BUDGET:
+        k += 1
+    return k / 1000.0
+
 
 # ---- 1. the big part ----
 m = mn.meshFromFacesVerts(big["t"].astype(np.int32), (big["v"] * bmu.STL_EXPORT_SCALE).astype(np.float32))
@@ -83,9 +96,12 @@ calls.clear()
 info = {}
 t0 = time.time()
 tag, vox = td.detail_tag(m, ou.AUTO_UNIT, info)
-check(tag == 'COARSE' and abs(vox - COARSE[0]) < 1e-9 and not calls,
-      "big part %s mm (Stone grid %.1e > %.0e): Auto Detail picks %s %.3f from its size, %d voxel calls, %.2fs"
-      % (np.round(size, 1), stone_grid, ou.VOXEL_BUDGET, tag, vox, len(calls), time.time() - t0))
+want = scan_voxel(size)
+check(abs(vox - want) < 1e-9 and STONE[0] < vox < COARSE[0] and tag == ou.nearest_resolution_tag(want) == 'COARSE'
+      and not calls,
+      "big part %s mm (Stone grid %.1e > %.0e): Auto Detail picks %s %.3f from its size (expected %.3f), ratio %.4f, "
+      "%d voxel calls, %.2fs" % (np.round(size, 1), stone_grid, ou.VOXEL_BUDGET, tag, vox, want, info.get("ratio", -1),
+                                 len(calls), time.time() - t0))
 
 s = bpy.context.scene.quick_infill_settings
 bpy.ops.quick_infill.offset_preset(preset_name='COARSE')
@@ -111,7 +127,7 @@ if att is not None:
     att.data.foreach_get("value", vals)
     tags = {ou.RESOLUTION_TAG_ORDER[i] for i in set(vals) if 0 <= i < len(ou.RESOLUTION_TAG_ORDER)}
 finest = min((v for _k, v in calls if v), default=None)
-check('FINISHED' in r and n_out > 0 and tags == {'COARSE'} and finest is not None and finest >= COARSE[0] - 1e-6,
+check('FINISHED' in r and n_out > 0 and tags == {tag} and finest is not None and abs(finest - vox) < 1e-6,
       "Fill, Coarse preset, Auto Detail on: %s in %.1fs, %d -> %d faces, tagged %s, %d offsets, finest voxel %s"
       % (sorted(r), time.time() - t0, len(big["t"]), n_out, sorted(tags), len(calls), finest))
 
@@ -125,10 +141,29 @@ for name, want in BEFORE.items():
     got = td.detail_tag(pm, ou.AUTO_UNIT)
     check(got[0] == want, "%s: %s %.3f (before: %s)" % (name, got[0], got[1], want))
 
-# ---- 3. the step up from Coarse to Large, and the grid check ----
+# ---- 3. the step up from Stone through Coarse to Large, and the grid check ----
+# a cube just too big for Stone (with the reach): a voxel just above Stone's, its ratio just above Stone's
+edge = (ou.VOXEL_BUDGET ** (1 / 3) - 2 * ou.GRID_PAD) * STONE[0] - 2 * R - 1.0   # a cube Stone fits ...
+while ou.grid_voxels((edge,) * 3, STONE[0], R) <= ou.VOXEL_BUDGET:
+    edge += 0.01                                   # ... grown to the first one 0.01 mm too big
+v_in, r_in = td.size_voxel((edge,) * 3)
+v_ok = td.size_voxel((edge - 0.01,) * 3)
+check(v_ok == STONE and abs(v_in - (STONE[0] + 0.001)) < 1e-9 and STONE[1] < r_in < COARSE[1]
+      and ou.nearest_resolution_tag(v_in) == 'STONE',
+      "a %.2f mm cube fits Stone %s; %.2f mm just over it: voxel %.3f, ratio %.4f, tagged %s"
+      % (edge - 0.01, v_ok, edge, v_in, r_in, ou.nearest_resolution_tag(v_in)))
+# growing boxes, Stone's size up to past Large's: the voxel never drops and never jumps (each step at most the 0.001
+# rounding plus what the size step itself needs), matches the plain scan, and passes Coarse's on the way
+sides = np.arange(60.0, 640.0, 0.5)
+vs = [td.size_voxel((x, 0.9 * x, 0.8 * x))[0] for x in sides]
+scan_ok = all(abs(v - scan_voxel((x, 0.9 * x, 0.8 * x))) < 1e-9 for x, v in zip(sides[::8], vs[::8]))
+steps = np.diff(vs)
+check(min(steps) >= 0 and max(steps) <= 0.003 and vs[0] == STONE[0] and vs[-1] == LARGE[0] and scan_ok
+      and any(STONE[0] < v < COARSE[0] for v in vs) and any(COARSE[0] < v < LARGE[0] for v in vs),
+      "sizes %.0f..%.0f mm: voxel %.3f..%.3f, never down, biggest step %.3f per 0.5 mm, %d distinct voxels, "
+      "the scan agrees" % (sides[0], sides[-1], vs[0], vs[-1], max(steps), len(set(vs))))
 # a box Coarse's grid does not fit (3e9 at 0.25) but Large's does: the smallest voxel in between that fits
 side = (3.0e9 ** (1 / 3)) * COARSE[0]
-R = td.SIZE_REACH
 v_step, ratio = td.size_voxel((side, side, side))
 check(COARSE[0] < v_step < LARGE[0] and ou.grid_voxels((side,) * 3, v_step, R) <= ou.VOXEL_BUDGET
       < ou.grid_voxels((side,) * 3, v_step - 0.001, R) and COARSE[1] < ratio < LARGE[1]

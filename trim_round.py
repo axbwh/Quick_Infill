@@ -13,7 +13,7 @@ from .meshlib_utils import get_meshlib, get_mrmeshnumpy
 from .offset_utils import (
     cuda_offset, decimate_mesh, target_faces_for_density, ensure_not_collapsed, bbox_of, face_count,
     auto_decimate as shared_auto_decimate, AUTO_DETAIL, auto_resolution, PARALLEL_DECIMATE_FACES, OFFSET_PRESETS, RESOLUTION_PRESETS,
-    nearest_resolution_tag, MeshCollapsedError, check_voxel_band,
+    nearest_resolution_tag, MeshCollapsedError, check_voxel_band, VoxelGridTooBig,
 )
 
 # At the Stone tag a mesh keeps at least this share of its volume, or it is trimmed at Detail
@@ -67,8 +67,8 @@ def trim_edges(mesh, res, distance, x, density):
     d = OFFSET_PRESETS['DETAIL']
     try:
         fine = trim(mesh, d["voxel"], min(distance, d["distance"]), d["x"], density)
-    except MeshCollapsedError:
-        fine = None
+    except (MeshCollapsedError, VoxelGridTooBig):   # (too big for Detail's grid: Auto Detail's voxel stepped up from
+        fine = None                                  # Stone's is tagged Stone up to 0.1: keep the Stone result)
     if fine is None or face_count(fine) == 0 or kept(fine, mesh) <= share:
         if out is None:
             raise MeshCollapsedError()

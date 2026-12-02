@@ -1813,6 +1813,12 @@ ROUND_MAX_KEEP = 0.9    # the final decimation keeps at most this share of the i
 ROUND_DECIMATE_PARTS = 8   # parallel decimation parts for the big offset mesh (1: off)
 
 
+try:
+    from .offset_utils import VoxelGridTooBig as _TooBig
+except ImportError:
+    _TooBig = ()
+
+
 def _round_once(mm, mesh, pre, density, unit, tm):
     vox, d, x = pre["voxel"] * unit, pre["distance"] * unit, pre["x"]
     t = time.perf_counter()
@@ -1887,7 +1893,10 @@ def _lean_round(mesh, unit, density, info, stone=None, ratio=None, fallback=True
     tag = "STONE"
     share = abs(float(out.volume())) / v0 if (out is not None and v0 > 0) else 0.0
     if fallback and share < STONE_KEEPS:
-        fine, n2 = _round_once(mm, src, ROUND_DETAIL, density, unit, tm)
+        try:
+            fine, n2 = _round_once(mm, src, ROUND_DETAIL, density, unit, tm)
+        except _TooBig:          # (too big for Detail's grid: a voxel Auto Detail stepped up from Stone's, still tagged
+            fine = None          # Stone up to 0.1: keep the Stone result)
         if fine is not None and abs(float(fine.volume())) / v0 > share:
             out, n_vox, tag = fine, n2, "DETAIL"
     if out is None:

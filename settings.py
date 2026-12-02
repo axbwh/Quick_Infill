@@ -149,8 +149,8 @@ class QuickInfillSettings(PropertyGroup):
         description="Work out each mesh's resolution and decimation from its own shape.\nThe voxel size is the "
                     "coarsest that keeps the surface within 0.04 mm, and the result is decimated as far as a 0.1 mm error "
                     "allows (flat faces down to a few triangles), not to a face ratio. A mesh too big for the Stone "
-                    "voxel (a whole merged infill) gets Coarse's voxel, or a coarser one up to Large's if Coarse is "
-                    "too big too. Needs Smart on. "
+                    "voxel (a whole merged infill) gets the smallest voxel above Stone's that fits, stepping up "
+                    "smoothly through Coarse's to Large's at most. Needs Smart on. "
                     "Off: the resolution tag's voxel size and ratio",
         default=True,
     )

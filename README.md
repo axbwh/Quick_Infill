@@ -113,10 +113,13 @@ dense grid (about 4 bytes a voxel on the GPU), so before anything is voxelised t
 bounding box (`offset_utils.grid_voxels`):
 
 - Only presets whose grid fits `offset_utils.VOXEL_BUDGET` (2e9 voxels) are tried.
-- A mesh too big for Stone (a whole merged infill, ~150 mm across) is not remeshed to find out: it gets **Coarse**
-  (0.25). If Coarse is too big too, the smallest voxel from 0.25 up to **Large**'s 0.4 that fits, with room left for
-  Fill's offsets (`trim_dent.size_voxel`; tagged Coarse or Large, whichever is nearer; its ratio interpolated between
-  theirs).
+- A mesh too big for Stone, with room left for Fill's offsets (8 mm round its box), is not remeshed to find out: it
+  gets the smallest voxel above Stone's 0.075 that fits, to 0.001, stepping up smoothly through **Coarse**'s 0.25 to
+  **Large**'s 0.4 at most (`trim_dent.size_voxel`). A whole merged infill (~153 x 145 x 132 mm) gets 0.127; a mesh
+  only just too big for Stone gets 0.076. Nothing finer than Stone would fit either, so no remesh is tried. The
+  result is tagged Stone up to 0.1, then Coarse or Large, whichever is nearer; the ratio is interpolated along
+  Stone, Coarse, Large (Auto Detail decimates by error, not by it). Trim Edges' Stone-to-Detail retry is skipped
+  when Detail's grid does not fit.
 - Every meshlib voxel call checks its grid first and stops with an error naming the size, voxel and grid instead of
   calling meshlib, which crashes Blender when it runs out of GPU memory (measured on an RTX 5090: 5.7e9 voxels
   worked, 6.9e9 crashed):

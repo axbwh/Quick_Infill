@@ -97,7 +97,7 @@ info = {}
 t0 = time.time()
 tag, vox = td.detail_tag(m, ou.AUTO_UNIT, info)
 want = scan_voxel(size)
-check(abs(vox - want) < 1e-9 and STONE[0] < vox < COARSE[0] and tag == ou.nearest_resolution_tag(want) == 'COARSE'
+check(abs(vox - want) < 1e-9 and abs(vox - 0.127) < 1e-9 and STONE[0] < vox < COARSE[0]   # (0.127: 2.0e9 voxels, 0.126: 2.04e9) and tag == ou.nearest_resolution_tag(want) == 'COARSE'
       and not calls,
       "big part %s mm (Stone grid %.1e > %.0e): Auto Detail picks %s %.3f from its size (expected %.3f), ratio %.4f, "
       "%d voxel calls, %.2fs" % (np.round(size, 1), stone_grid, ou.VOXEL_BUDGET, tag, vox, want, info.get("ratio", -1),

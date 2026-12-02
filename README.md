@@ -104,3 +104,19 @@ out past the one below by `layer * tan(angle)`, so the angle decides how the sco
 
 Smart off gives the Angle and its presets back, and each object is worked on its own as before.
 From View takes the angle from Stringing too, but leaves the other objects alone.
+
+## Auto Detail and big objects
+
+**Auto Detail** (Offset Tools, needs Smart on) works out each mesh's voxel size from its own shape: it remeshes the
+mesh at Stone, Detail, Fine and Mini and keeps the coarsest that stays within 0.04 mm of it. Each voxel call fills a
+dense grid (about 4 bytes a voxel on the GPU), so before anything is voxelised the grid is worked out from the mesh's
+bounding box (`offset_utils.grid_voxels`):
+
+- Only presets whose grid fits `offset_utils.VOXEL_BUDGET` (2e9 voxels) are tried.
+- A mesh too big for Stone (a whole merged infill, ~150 mm across) is not remeshed to find out: it gets **Coarse**
+  (0.25). If Coarse is too big too, the smallest voxel from 0.25 up to **Large**'s 0.4 that fits
+  (`trim_dent.size_voxel`; tagged Coarse or Large, whichever is nearer).
+- Every meshlib voxel call (offsets, weighted shells, voxel booleans) checks its grid first
+  (`offset_utils.check_voxel_grid`): over the budget, or over 80 % of the GPU memory free at the time, it stops with
+  an error naming the size, voxel and grid instead of calling meshlib, which crashes Blender when it runs out of GPU
+  memory. Measured on an RTX 5090: 5.7e9 voxels worked, 6.9e9 crashed.

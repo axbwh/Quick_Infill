@@ -23,7 +23,7 @@ from .meshlib_utils import get_meshlib, get_mrmeshnumpy, JobCancelled, check_can
 from .offset_utils import (
     RESOLUTION_PRESETS, RESOLUTION_TAG_ORDER, nearest_resolution_tag,
     decimate_mesh, auto_decimate, should_auto_decimate_faces, face_count, MeshCollapsedError, PARALLEL_DECIMATE_FACES,
-    AUTO_DETAIL, auto_resolution,
+    AUTO_DETAIL, auto_resolution, VoxelGridTooBig,
 )
 
 # Scale applied to Blender coordinates when entering meshlib (and undone on the way back).
@@ -480,8 +480,8 @@ def _compute(job, operation_fn, auto_decimate, islands, smart):
             out, res, ratio = _unwrap(operation_fn(island, res), res, ratio)
             if face_count(out) == 0:
                 raise MeshCollapsedError()
-        except JobCancelled:
-            raise
+        except (JobCancelled, VoxelGridTooBig):
+            raise                    # (too big for its voxel: an error for the object, not an island quietly dropped)
         except Exception:
             # An island that collapses (or that meshlib can't process) is dropped
             # from the merged result; the rest of the object is still processed.

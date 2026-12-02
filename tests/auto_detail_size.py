@@ -1,0 +1,162 @@
+"""-b: Auto Detail on a part too big for the Stone voxel, and the voxel grid check (Alex 2026-12-02: Fill with Auto
+Detail on a whole merged infill, ~153 x 145 x 132 mm, remeshed it at Stone's 0.075: a 7e9-voxel grid filled the GPU
+and crashed Blender; "auto-detail should realize if something is too big and use the coarse or large preset ... it
+could even like step up from between coarse and large").
+
+    blender -b --python tests/auto_detail_size.py -- <merged.npz> <row_parts.npz>
+
+merged.npz: the big part (v: vertices in Blender units, world space; t: triangles), e.g. Alex's PR_MergedInfill.
+row_parts.npz: the pillar-row parts (as tests/auto_detail.py). Checks:
+  1. the big part: Auto Detail picks Coarse from its size, without voxelising it at a finer voxel; Fill (Coarse
+     preset, Smart + Auto Detail on) finishes, the result is tagged Coarse and no meshlib offset finer than 0.25 ran;
+  2. a few normal stones get the tag they got before this change (main 5b8a3f0);
+  3. the step from Coarse up to Large for a bigger part, and the grid check: an over-budget offset, voxel boolean and
+     weighted shell raise VoxelGridTooBig and meshlib is never called.
+Loads the Quick Infill this file sits in (whatever copy is enabled is set aside). Nothing is saved."""
+import importlib
+import os
+import sys
+import time
+
+import addon_utils
+import bpy
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PKG_DIR = os.path.dirname(HERE)
+fails = []
+
+
+def check(ok, msg):
+    print(("PASS " if ok else "FAIL ") + msg, flush=True)
+    if not ok:
+        fails.append(msg)
+
+
+for name in list(bpy.context.preferences.addons.keys()):
+    if name.lower().endswith("quick_infill") or name.endswith(".ashlarize"):
+        addon_utils.disable(name, default_set=False)
+sys.path.insert(0, os.path.dirname(PKG_DIR))
+for name in [n for n in sys.modules if n.split(".")[0] == os.path.basename(PKG_DIR)]:
+    del sys.modules[name]
+qi = importlib.import_module(os.path.basename(PKG_DIR))
+qi.register()
+print("loaded", qi.__file__, flush=True)
+ou = importlib.import_module(qi.__name__ + ".offset_utils")
+td = importlib.import_module(qi.__name__ + ".trim_dent")
+st = importlib.import_module(qi.__name__ + ".support_tools")
+bmu = importlib.import_module(qi.__name__ + ".blender_meshlib_utils")
+from meshlib import mrmeshpy as mm  # noqa: E402
+from meshlib import mrmeshnumpy as mn  # noqa: E402
+
+args = sys.argv[sys.argv.index("--") + 1:]
+big = np.load(args[0])
+rows = np.load(args[1])
+
+# every meshlib voxel call is logged (voxel size); "refuse" makes any call a failure (the guard must stop it first)
+calls = []
+refuse = [False]
+_real = {k: getattr(mm, k) for k in ("generalOffsetMesh", "voxelBooleanIntersect", "voxelBooleanUnite",
+                                     "voxelBooleanSubtract")}
+
+
+def _logged(k):
+    def f(*a, **kw):
+        p = kw.get("params")
+        calls.append((k, float(p.voxelSize) if p is not None else float(a[2]) if len(a) > 2 else None))
+        if refuse[0]:
+            raise AssertionError("meshlib %s was called" % k)
+        return _real[k](*a, **kw)
+    return f
+
+
+for _k in _real:
+    setattr(mm, _k, _logged(_k))
+
+COARSE, LARGE = ou.RESOLUTION_PRESETS['COARSE'], ou.RESOLUTION_PRESETS['LARGE']
+
+# ---- 1. the big part ----
+m = mn.meshFromFacesVerts(big["t"].astype(np.int32), (big["v"] * bmu.STL_EXPORT_SCALE).astype(np.float32))
+size = ou.mesh_size(m)
+stone_grid = ou.grid_voxels(size, ou.RESOLUTION_PRESETS['STONE'][0])
+calls.clear()
+info = {}
+t0 = time.time()
+tag, vox = td.detail_tag(m, ou.AUTO_UNIT, info)
+check(tag == 'COARSE' and abs(vox - COARSE[0]) < 1e-9 and not calls,
+      "big part %s mm (Stone grid %.1e > %.0e): Auto Detail picks %s %.3f from its size, %d voxel calls, %.2fs"
+      % (np.round(size, 1), stone_grid, ou.VOXEL_BUDGET, tag, vox, len(calls), time.time() - t0))
+
+s = bpy.context.scene.quick_infill_settings
+bpy.ops.quick_infill.offset_preset(preset_name='COARSE')
+s.smart_resolution, s.auto_detail = True, True
+s.replace_original, s.process_islands, s.apply_modifiers_on_export, s.ask_above_seconds = True, False, False, 0.0
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+me = bpy.data.meshes.new("PR_MergedInfill")
+me.from_pydata(big["v"].astype(float).tolist(), [], big["t"].tolist())
+ob = bpy.data.objects.new("PR_MergedInfill", me)
+bpy.context.scene.collection.objects.link(ob)
+ob.select_set(True)
+bpy.context.view_layer.objects.active = ob
+calls.clear()
+t0 = time.time()
+r = bpy.ops.quick_infill.grow_shrink('EXEC_DEFAULT')
+out = bpy.context.active_object
+n_out = len(out.data.polygons) if out is not None and out.type == 'MESH' else 0
+tags = set()
+att = out.data.attributes.get("qi_res_tag") if n_out else None
+if att is not None:
+    vals = [0] * n_out
+    att.data.foreach_get("value", vals)
+    tags = {ou.RESOLUTION_TAG_ORDER[i] for i in set(vals) if 0 <= i < len(ou.RESOLUTION_TAG_ORDER)}
+finest = min((v for _k, v in calls if v), default=None)
+check('FINISHED' in r and n_out > 0 and tags == {'COARSE'} and finest is not None and finest >= COARSE[0] - 1e-6,
+      "Fill, Coarse preset, Auto Detail on: %s in %.1fs, %d -> %d faces, tagged %s, %d offsets, finest voxel %s"
+      % (sorted(r), time.time() - t0, len(big["t"]), n_out, sorted(tags), len(calls), finest))
+
+# ---- 2. normal stones keep their tag (main 5b8a3f0, detail_tag on these parts) ----
+BEFORE = {"Cube_Plinth_001": "STONE", "Cube_Arch1_Stone_I_00": "DETAIL", "Cube_Arch1_Stone_I_01": "FINE",
+          "Cube_Arch1_Stone_O1_02": "DETAIL", "Cube_Capital_007": "STONE", "Cube_GothicPreview": "STONE"}
+names = {str(x).split("|")[1]: str(x).split("|")[0] for x in rows["names"]}
+for name, want in BEFORE.items():
+    k = names[name]
+    pm = mn.meshFromFacesVerts(rows[k + "_t"].astype(np.int32), (rows[k + "_v"] * 10.0).astype(np.float32))
+    got = td.detail_tag(pm, ou.AUTO_UNIT)
+    check(got[0] == want, "%s: %s %.3f (before: %s)" % (name, got[0], got[1], want))
+
+# ---- 3. the step up from Coarse to Large, and the grid check ----
+# a box Coarse's grid does not fit (3e9 at 0.25) but Large's does: the smallest voxel in between that fits
+side = (3.0e9 ** (1 / 3)) * COARSE[0]
+v_step, ratio = td.size_voxel((side, side, side))
+check(COARSE[0] < v_step < LARGE[0] and ou.grid_voxels((side,) * 3, v_step) <= ou.VOXEL_BUDGET
+      < ou.grid_voxels((side,) * 3, v_step - 0.001) and COARSE[1] < ratio < LARGE[1]
+      and ou.nearest_resolution_tag(v_step) in ('COARSE', 'LARGE'),
+      "a %.0f mm box: voxel %.3f (grid %.2e), between Coarse and Large; ratio %.3f; tagged %s"
+      % (side, v_step, ou.grid_voxels((side,) * 3, v_step), ratio, ou.nearest_resolution_tag(v_step)))
+huge = (side * 3,) * 3
+check(td.size_voxel(huge)[0] == LARGE[0], "a box too big for Large too: Large's voxel (the offset then refuses it)")
+
+cube = mm.makeCube(mm.Vector3f(1000.0, 1000.0, 1000.0), mm.Vector3f(0, 0, 0))   # 1 m: 2.4e12 voxels at 0.075
+refuse[0] = True
+calls.clear()
+for what, fn in (("cuda_offset", lambda: ou.cuda_offset(cube, 0.075, 0.0)),
+                 ("cuda_offset at Large", lambda: ou.cuda_offset(cube, LARGE[0], 0.2)),
+                 ("voxel boolean", lambda: st.intersect_meshes(cube, cube, 0.075)),
+                 ("weighted shell", lambda: ou.weighted_dist_shell(cube, cube, 0.075, 1.0))):
+    try:
+        fn()
+        err = None
+    except ou.VoxelGridTooBig as e:
+        err = str(e)
+    except Exception as e:       # (a meshlib call: the logged stand-in raised)
+        err = "WRONG %s: %s" % (type(e).__name__, e)
+    check(err is not None and not err.startswith("WRONG") and "1000 x 1000 x 1000 mm" in err,
+          "%s refused before meshlib: %s" % (what, err))
+check(not calls, "meshlib never called for them (%d calls)" % len(calls))
+refuse[0] = False
+small = mm.makeCube(mm.Vector3f(10.0, 10.0, 10.0), mm.Vector3f(0, 0, 0))
+check(ou.face_count(ou.cuda_offset(small, 0.075, 0.2)) > 0, "a normal size still offsets")
+
+print("RESULT", "ALL PASS" if not fails else "FAIL %d" % len(fails), flush=True)
+os._exit(1 if fails else 0)

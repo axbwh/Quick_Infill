@@ -119,6 +119,77 @@ def bbox_of(mesh):
     return v.min(axis=0), v.max(axis=0)
 
 
+# ---------------------------------------------------------------------------
+# Voxel grid size: the one limit every voxel call checks first
+# ---------------------------------------------------------------------------
+
+# The most voxels one voxel offset may use. meshlib's offset (cuda_offset: HoleWindingRule + CUDA winding number) fills
+# a dense grid: about 4 bytes a voxel on the GPU and 4.3 in RAM. Measured on Alex's PC (RTX 5090 32 GB, 9950X3D,
+# 94 GB RAM, meshlib 3.2, 2026-12-02, 6-8 GB of the GPU already in use): Alex's PR_MergedInfill (153 x 145 x 132,
+# 208k faces) offsets fine up to 5.7e9 voxels (voxel 0.08: 13 s, 22 GB GPU, 23 GB RAM); at 6.9e9 (voxel 0.075, Stone:
+# what Auto Detail tried) it crashes Blender with the GPU full (EXCEPTION_ACCESS_VIOLATION in MRVoxels, no Python
+# error), and so does a plain 6.9e9 cube, while a 4.5e9 cube (past 2^32) works: GPU memory, not an index limit.
+# 2e9 is about a third of the crash: 5 s, 8 GB GPU, 9 GB RAM.
+VOXEL_BUDGET = 2_000_000_000
+GPU_BYTES_PER_VOXEL = 4.0     # measured 3.9-4.0 (GPU memory used / voxels, PR_MergedInfill at 0.1 .. 0.08)
+GPU_SHARE = 0.8               # ... and the grid must fit in this share of the GPU memory free at the time
+GRID_PAD = 3                  # voxels meshlib adds round the box on each side (about)
+
+
+class VoxelGridTooBig(ValueError):
+    """A voxel call refused before meshlib was called: its grid would be over VOXEL_BUDGET (or the free GPU memory).
+    A normal error: the object is left as it was and the message says why."""
+
+
+def voxel_grid(size, voxel: float, reach: float = 0.0):
+    """(nx, ny, nz) of the grid a voxel call on a box this size (xyz, the mesh's units) makes; reach: how far it goes
+    out past the box (the offset distance; 0 for a remesh)."""
+    size = np.maximum(np.asarray(size, dtype=np.float64), 0.0)
+    return tuple(int(n) for n in np.ceil((size + 2.0 * abs(float(reach))) / float(voxel)) + 2 * GRID_PAD)
+
+
+def grid_voxels(size, voxel: float, reach: float = 0.0) -> int:
+    nx, ny, nz = voxel_grid(size, voxel, reach)
+    return nx * ny * nz
+
+
+def mesh_size(*meshes):
+    """xyz size of the box round these meshes (meshlib meshes or point clouds)."""
+    mn = get_mrmeshnumpy()
+    pts = [mn.getNumpyVerts(m) for m in meshes if m is not None]
+    pts = [p for p in pts if len(p)]
+    if not pts:
+        return np.zeros(3)
+    return np.max([p.max(axis=0) for p in pts], axis=0) - np.min([p.min(axis=0) for p in pts], axis=0)
+
+
+def check_voxel_grid(size, voxel: float, reach: float = 0.0, gpu: bool = False) -> int:
+    """Raise VoxelGridTooBig if a voxel call on a box this size would be over VOXEL_BUDGET or (gpu) over GPU_SHARE of
+    the free GPU memory; else the grid's voxel count. Called before every meshlib voxel call Quick Infill makes:
+    nothing oversized reaches meshlib (it crashes Blender instead of raising)."""
+    voxel = float(voxel)
+    if not voxel > 0.0:
+        raise VoxelGridTooBig("voxel size %r: must be above 0" % voxel)
+    dims = voxel_grid(size, voxel, reach)
+    n = dims[0] * dims[1] * dims[2]
+    s = np.asarray(size, dtype=np.float64)          # (the mesh's units: mm, Blender units x 10)
+    what = "%.4g x %.4g x %.4g mm at voxel %.4g%s is a %d x %d x %d grid (%.1e voxels)" % (
+        s[0], s[1], s[2], voxel, (" and offset %.3g" % reach) if reach else "", dims[0], dims[1], dims[2], n)
+    if n > VOXEL_BUDGET:
+        fix = ("Work it in smaller parts" if voxel >= OFFSET_PRESETS['LARGE']["voxel"] - 1e-9 else
+               "Use a coarser preset (Coarse, Large) or Auto Detail")
+        raise VoxelGridTooBig("too big for this voxel size: %s, over the limit of %.1e. %s" % (what, VOXEL_BUDGET, fix))
+    if gpu:
+        try:
+            free = float(get_meshlib()[1].getCudaAvailableMemory())
+        except Exception:
+            free = 0.0
+        if free and n * GPU_BYTES_PER_VOXEL > GPU_SHARE * free:
+            raise VoxelGridTooBig("not enough free GPU memory: %s needs about %.1f GB, %.1f GB free. Close what uses "
+                                  "the GPU or use a coarser preset" % (what, n * GPU_BYTES_PER_VOXEL / 1e9, free / 1e9))
+    return n
+
+
 def ensure_not_collapsed(mesh):
     if face_count(mesh) == 0:
         raise MeshCollapsedError()
@@ -128,10 +199,12 @@ def ensure_not_collapsed(mesh):
 def cuda_offset(mesh, resolution: float, distance: float):
     """CUDA winding-number offset. Positive distance grows, negative shrinks, 0 re-voxelises.
 
-    Serialised with CUDA_LOCK so only one CUDA job touches the GPU at a time.
+    Serialised with CUDA_LOCK so only one CUDA job touches the GPU at a time. Raises VoxelGridTooBig (meshlib not
+    called) if the grid is over VOXEL_BUDGET or the free GPU memory.
     """
     mm, mc = get_meshlib()
     check_cancelled()
+    size = mesh_size(mesh)
     p = mm.GeneralOffsetParameters()
     p.voxelSize = float(resolution)
     p.signDetectionMode = mm.SignDetectionMode.HoleWindingRule
@@ -139,6 +212,7 @@ def cuda_offset(mesh, resolution: float, distance: float):
     if cb is not None:
         p.callBack = cb
     with CUDA_LOCK:
+        check_voxel_grid(size, resolution, distance, gpu=True)   # (the GPU memory free now, other CUDA jobs done)
         try:
             p.fwn = mc.FastWindingNumber(mesh)
             return mm.generalOffsetMesh(mp=mesh, offset=float(distance), params=p)
@@ -208,6 +282,7 @@ def weighted_dist_shell(mesh_to_offset, reference_mesh, voxel_size: float, shrin
     params.voxelSize = float(adaptive_voxel_size)
     params.offset = float(adaptive_voxel_size)
     params.dist.maxWeight = float(weights.max()) if len(weights) else 1.0
+    check_voxel_grid(mesh_size(working_mesh), adaptive_voxel_size, adaptive_voxel_size + params.dist.maxWeight)
     return mm.WeightedShell.meshShell(working_mesh, _vert_scalars(weights), params)
 
 
@@ -239,6 +314,7 @@ def carve_weighted(mesh_to_offset, reference_mesh, voxel_size: float, shrink_mul
     params.voxelSize = float(av)
     params.offset = float(av)
     params.dist.maxWeight = float(weights.max())
+    check_voxel_grid(pts.max(axis=0) - pts.min(axis=0), av, av + params.dist.maxWeight)
     shell = mm.WeightedShell.pointsShell(cloud, _vert_scalars(weights), params)
     check_cancelled()
     if face_count(shell) == 0:

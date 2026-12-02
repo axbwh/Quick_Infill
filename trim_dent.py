@@ -1261,6 +1261,27 @@ def _deviation(m, r, n_max=20000):
     return float(np.percentile(d, 99)) if len(d) else 0.0
 
 
+def size_voxel(size):
+    """Auto Detail's voxel for a part too big for the Stone preset (Alex 2026-12-02: "auto-detail should realize if
+    something is too big and use the coarse or large preset ... it could even like step up from between coarse and
+    large"): Coarse's voxel if its grid fits offset_utils.VOXEL_BUDGET, else the smallest voxel from Coarse's up to
+    Large's whose grid fits (any size in between, to 0.001), Large's at most (if even that is over, the offset's own
+    check refuses it with a clear error). Pure arithmetic on the box: nothing is voxelised. (voxel, ratio): the ratio
+    of an in-between voxel interpolated between Coarse's and Large's (Auto Detail decimates by error, not by it)."""
+    from .offset_utils import RESOLUTION_PRESETS, VOXEL_BUDGET, grid_voxels
+    (c, cr), (lg, lr) = RESOLUTION_PRESETS['COARSE'], RESOLUTION_PRESETS['LARGE']
+    if grid_voxels(size, c) <= VOXEL_BUDGET:
+        return c, cr
+    if grid_voxels(size, lg) > VOXEL_BUDGET:
+        return lg, lr
+    lo, hi = c, lg                           # (lo over the budget, hi within it; the grid only shrinks as the voxel grows)
+    while hi - lo > 1e-4:
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if grid_voxels(size, mid) > VOXEL_BUDGET else (lo, mid)
+    v = min(lg, math.ceil(hi * 1000.0 - 1e-9) / 1000.0)
+    return v, cr + (lr - cr) * (v - c) / (lg - c)
+
+
 def detail_tag(m, unit=1.0, info=None):
     """The resolution a part needs, from its own detail instead of a tag (Alex 2026-11-23: "automatically work out
     how much material to remove based on the level of detail of each part, replacing the resolution tagging"): the
@@ -1268,9 +1289,19 @@ def detail_tag(m, unit=1.0, info=None):
       * keeps its surface: remeshed and decimated the way every tool's result is at that preset, it stays within
         DETAIL_TOL of the part (a carved capital needs a fine one, a plain block does not), and
       * keeps its thin features through Trim Thin: the voxel at most RES_SHARE of the 10th percentile thickness.
-    Else the finest. (tag, voxel) in the mesh's units."""
-    from .offset_utils import RESOLUTION_PRESETS, cuda_offset, auto_decimate, face_count
+    Else the finest. Only presets whose grid fits offset_utils.VOXEL_BUDGET are tried, worked out from the part's box
+    before anything is voxelised; a part too big for STONE gets COARSE, or a voxel stepped up towards LARGE
+    (size_voxel), untried (Alex 2026-12-02: a 15 BU merged infill remeshed at Stone filled the GPU and crashed
+    Blender). (tag, voxel) in the mesh's units."""
+    from .offset_utils import (RESOLUTION_PRESETS, cuda_offset, auto_decimate, face_count, grid_voxels, VOXEL_BUDGET,
+                               nearest_resolution_tag, mesh_size)
     info = {} if info is None else info
+    size = mesh_size(m)
+    if grid_voxels(size, RESOLUTION_PRESETS['STONE'][0]) > VOXEL_BUDGET:
+        vox, ratio = size_voxel(size)
+        info["detail"] = {"too_big": [round(float(x) / unit, 3) for x in size]}
+        info["ratio"] = ratio
+        return nearest_resolution_tag(vox), vox
     th = edge_thickness(m)
     th = th[np.isfinite(th)]
     need = RES_SHARE * float(np.percentile(th, RES_PCT)) if len(th) else RESOLUTION_PRESETS['STONE'][0]
@@ -1278,7 +1309,8 @@ def detail_tag(m, unit=1.0, info=None):
                    reverse=True)
     f0 = face_count(m)
     devs = {}
-    ok = [(vox, ratio, k) for vox, ratio, k in order if vox <= need] or [order[-1]]
+    fits = [(vox, ratio, k) for vox, ratio, k in order if grid_voxels(size, vox) <= VOXEL_BUDGET]   # (STONE at least)
+    ok = [p for p in ([p for p in order if p[0] <= need] or [order[-1]]) if p in fits] or [fits[-1]]
     for vox, ratio, k in order:
         if (vox, ratio, k) not in ok:
             devs[k] = None

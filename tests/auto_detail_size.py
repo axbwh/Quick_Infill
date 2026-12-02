@@ -128,14 +128,34 @@ for name, want in BEFORE.items():
 # ---- 3. the step up from Coarse to Large, and the grid check ----
 # a box Coarse's grid does not fit (3e9 at 0.25) but Large's does: the smallest voxel in between that fits
 side = (3.0e9 ** (1 / 3)) * COARSE[0]
+R = td.SIZE_REACH
 v_step, ratio = td.size_voxel((side, side, side))
-check(COARSE[0] < v_step < LARGE[0] and ou.grid_voxels((side,) * 3, v_step) <= ou.VOXEL_BUDGET
-      < ou.grid_voxels((side,) * 3, v_step - 0.001) and COARSE[1] < ratio < LARGE[1]
+check(COARSE[0] < v_step < LARGE[0] and ou.grid_voxels((side,) * 3, v_step, R) <= ou.VOXEL_BUDGET
+      < ou.grid_voxels((side,) * 3, v_step - 0.001, R) and COARSE[1] < ratio < LARGE[1]
       and ou.nearest_resolution_tag(v_step) in ('COARSE', 'LARGE'),
-      "a %.0f mm box: voxel %.3f (grid %.2e), between Coarse and Large; ratio %.3f; tagged %s"
-      % (side, v_step, ou.grid_voxels((side,) * 3, v_step), ratio, ou.nearest_resolution_tag(v_step)))
+      "a %.0f mm box: voxel %.3f (grid with the offset reach %.2e), between Coarse and Large; ratio %.3f; tagged %s"
+      % (side, v_step, ou.grid_voxels((side,) * 3, v_step, R), ratio, ou.nearest_resolution_tag(v_step)))
+# the stepped-up voxel leaves room for Fill at the Distance slider's max (grow 4, then shrink 4 on the grown box)
+try:
+    ou.check_voxel_grid((side,) * 3, v_step, 4.0)
+    ou.check_voxel_grid((side + 8.0,) * 3, v_step, 4.0)
+    err = None
+except ou.VoxelGridTooBig as e:
+    err = str(e)
+check(err is None, "Fill's two offsets at the stepped-up voxel pass the grid check (%s)" % err)
 huge = (side * 3,) * 3
 check(td.size_voxel(huge)[0] == LARGE[0], "a box too big for Large too: Large's voxel (the offset then refuses it)")
+
+# the voxel booleans are sparse (OpenVDB): the big part with a copy at Stone is a 7.7e9 dense box but passes
+# (measured: 5.5 s, 11 GB RAM); FixUndercuts' CPU grid at Stone too (measured: 58 s, 20 GB)
+try:
+    nb = ou.check_voxel_band((m, m), 0.075)
+    ou.check_voxel_grid(size, 0.075, budget=ou.CPU_GRID_BUDGET)
+    err = None
+except ou.VoxelGridTooBig as e:
+    nb, err = 0, str(e)
+check(err is None, "the big part's voxel boolean (%.1e band voxels) and FixUndercuts grid at Stone pass (%s)"
+      % (nb, err))
 
 cube = mm.makeCube(mm.Vector3f(1000.0, 1000.0, 1000.0), mm.Vector3f(0, 0, 0))   # 1 m: 2.4e12 voxels at 0.075
 refuse[0] = True
@@ -143,6 +163,8 @@ calls.clear()
 for what, fn in (("cuda_offset", lambda: ou.cuda_offset(cube, 0.075, 0.0)),
                  ("cuda_offset at Large", lambda: ou.cuda_offset(cube, LARGE[0], 0.2)),
                  ("voxel boolean", lambda: st.intersect_meshes(cube, cube, 0.075)),
+                 ("FixUndercuts grid", lambda: ou.check_voxel_grid(ou.mesh_size(cube), 0.075,
+                                                                   budget=ou.CPU_GRID_BUDGET)),
                  ("weighted shell", lambda: ou.weighted_dist_shell(cube, cube, 0.075, 1.0))):
     try:
         fn()

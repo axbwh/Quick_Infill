@@ -12,7 +12,7 @@ from bpy.types import Operator
 from bpy.props import FloatProperty
 
 from .meshlib_utils import get_meshlib, get_mrmeshnumpy, progress_callback, check_cancelled, reraise_if_cancelled
-from .offset_utils import ANGLE_PRESETS, AUTO_DETAIL, auto_decimate, face_count, check_voxel_grid, mesh_size
+from .offset_utils import ANGLE_PRESETS, AUTO_DETAIL, auto_decimate, face_count, check_voxel_grid, check_voxel_band, mesh_size, CPU_GRID_BUDGET
 from .blender_meshlib_utils import (
     process_objects, estimate_seconds, ToolCost, blender_to_meshlib, meshlib_to_blender_mesh, select_results, swap_mesh_keep_transforms,
     link_new_object, free_unused_meshes, remove_objects,
@@ -127,6 +127,7 @@ def fix_undercuts_for_direction(mesh, up_vector, voxel_size, shrink_amount=0.0, 
     mm.FixUndercuts.find(mesh, params.findParameters, undercuts)
     count = undercuts.count()
     if count > 0:
+        check_voxel_grid(mesh_size(mesh), voxel_size, budget=CPU_GRID_BUDGET)   # (fix fills an OpenVDB grid; find does not)
         try:
             mm.FixUndercuts.fix(mesh, params)
         except Exception as e:
@@ -140,19 +141,19 @@ def fix_undercuts_for_direction(mesh, up_vector, voxel_size, shrink_amount=0.0, 
 
 def intersect_meshes(mesh_a, mesh_b, voxel_size):
     mm, _ = get_meshlib()
-    check_voxel_grid(mesh_size(mesh_a, mesh_b), voxel_size)
+    check_voxel_band((mesh_a, mesh_b), voxel_size)
     return mm.voxelBooleanIntersect(mesh_a, mesh_b, voxel_size)
 
 
 def union_meshes(mesh_a, mesh_b, voxel_size):
     mm, _ = get_meshlib()
-    check_voxel_grid(mesh_size(mesh_a, mesh_b), voxel_size)
+    check_voxel_band((mesh_a, mesh_b), voxel_size)
     return mm.voxelBooleanUnite(mesh_a, mesh_b, voxel_size)
 
 
 def diff_meshes(mesh_a, mesh_b, voxel_size):
     mm, _ = get_meshlib()
-    check_voxel_grid(mesh_size(mesh_a, mesh_b), voxel_size)
+    check_voxel_band((mesh_a, mesh_b), voxel_size)
     return mm.voxelBooleanSubtract(mesh_a, mesh_b, voxel_size)
 
 

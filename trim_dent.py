@@ -1261,23 +1261,29 @@ def _deviation(m, r, n_max=20000):
     return float(np.percentile(d, 99)) if len(d) else 0.0
 
 
+SIZE_REACH = 8.0   # mesh units (mm): the offset reach size_voxel leaves room for. Fill's shrink runs on the grown mesh:
+#                    2 x the Distance slider's max (4). Without it a stepped-up voxel whose remesh just fits would be
+#                    refused by the offset's own check at the first non-zero distance.
+
+
 def size_voxel(size):
     """Auto Detail's voxel for a part too big for the Stone preset (Alex 2026-12-02: "auto-detail should realize if
     something is too big and use the coarse or large preset ... it could even like step up from between coarse and
-    large"): Coarse's voxel if its grid fits offset_utils.VOXEL_BUDGET, else the smallest voxel from Coarse's up to
-    Large's whose grid fits (any size in between, to 0.001), Large's at most (if even that is over, the offset's own
-    check refuses it with a clear error). Pure arithmetic on the box: nothing is voxelised. (voxel, ratio): the ratio
-    of an in-between voxel interpolated between Coarse's and Large's (Auto Detail decimates by error, not by it)."""
+    large"): Coarse's voxel if its grid (with SIZE_REACH round the box) fits offset_utils.VOXEL_BUDGET, else the
+    smallest voxel from Coarse's up to Large's whose grid fits (any size in between, to 0.001), Large's at most (if
+    even that is over, the offset's own check refuses it with a clear error). Pure arithmetic on the box: nothing is
+    voxelised. (voxel, ratio): the ratio of an in-between voxel interpolated linearly between Coarse's and Large's
+    (Auto Detail decimates by error, not by it)."""
     from .offset_utils import RESOLUTION_PRESETS, VOXEL_BUDGET, grid_voxels
     (c, cr), (lg, lr) = RESOLUTION_PRESETS['COARSE'], RESOLUTION_PRESETS['LARGE']
-    if grid_voxels(size, c) <= VOXEL_BUDGET:
+    if grid_voxels(size, c, SIZE_REACH) <= VOXEL_BUDGET:
         return c, cr
-    if grid_voxels(size, lg) > VOXEL_BUDGET:
+    if grid_voxels(size, lg, SIZE_REACH) > VOXEL_BUDGET:
         return lg, lr
     lo, hi = c, lg                           # (lo over the budget, hi within it; the grid only shrinks as the voxel grows)
     while hi - lo > 1e-4:
         mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if grid_voxels(size, mid) > VOXEL_BUDGET else (lo, mid)
+        lo, hi = (mid, hi) if grid_voxels(size, mid, SIZE_REACH) > VOXEL_BUDGET else (lo, mid)
     v = min(lg, math.ceil(hi * 1000.0 - 1e-9) / 1000.0)
     return v, cr + (lr - cr) * (v - c) / (lg - c)
 

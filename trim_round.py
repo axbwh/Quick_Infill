@@ -13,7 +13,7 @@ from .meshlib_utils import get_meshlib, get_mrmeshnumpy
 from .offset_utils import (
     cuda_offset, decimate_mesh, target_faces_for_density, ensure_not_collapsed, bbox_of, face_count,
     auto_decimate as shared_auto_decimate, AUTO_DETAIL, auto_resolution, PARALLEL_DECIMATE_FACES, OFFSET_PRESETS, RESOLUTION_PRESETS,
-    nearest_resolution_tag, MeshCollapsedError, check_voxel_grid, mesh_size,
+    nearest_resolution_tag, MeshCollapsedError, check_voxel_band,
 )
 
 # At the Stone tag a mesh keeps at least this share of its volume, or it is trimmed at Detail
@@ -39,7 +39,7 @@ def trim(mesh, res, distance, x, density):
         reduction = max(0.0, 1.0 - float(target) / float(max(1, current)))
         max_err = max(float(res) * 10.0, diag * (0.01 + 0.49 * reduction))
         w = decimate_mesh(w, target_face_count=target, max_error=max_err)
-    check_voxel_grid(mesh_size(w, mesh), res)
+    check_voxel_band((w, mesh), res)
     return mm.voxelBooleanIntersect(w, mesh, res)
 
 

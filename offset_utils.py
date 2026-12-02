@@ -132,8 +132,19 @@ def bbox_of(mesh):
 # 2e9 is about a third of the crash: 5 s, 8 GB GPU, 9 GB RAM.
 VOXEL_BUDGET = 2_000_000_000
 GPU_BYTES_PER_VOXEL = 4.0     # measured 3.9-4.0 (GPU memory used / voxels, PR_MergedInfill at 0.1 .. 0.08)
-GPU_SHARE = 0.8               # ... and the grid must fit in this share of the GPU memory free at the time
+GPU_SHARE = 0.8               # ... and the grid must fit in this share of the GPU memory meshlib reports free
+#                               (getCudaAvailableMemory; under Windows' WDDM it reports about the whole card even with
+#                               9 GB in use by others, so on Alex's PC VOXEL_BUDGET is the limit that bites)
 GRID_PAD = 3                  # voxels meshlib adds round the box on each side (about)
+# The voxel booleans (voxelBooleanUnite/Intersect/Subtract) are OpenVDB level sets on the CPU: sparse, a band about
+# BAND_VOXELS thick round each surface, not a dense box. Measured: PR_MergedInfill united with a shifted copy at 0.075
+# (a 7.7e9 dense box, 1.5e8 band voxels) took 5.5 s and 11 GB RAM (most of it the 42M-face result), so they are
+# limited by surface (area / voxel^2 x BAND_VOXELS) instead: BAND_BUDGET is about 30 GB.
+BAND_VOXELS = 6               # meshToLevelSet's narrow band: 3 voxels each side of the surface
+BAND_BUDGET = 400_000_000
+# FixUndercuts.fix (Support) fills the undercuts in an OpenVDB grid on the CPU: PR_MergedInfill at 0.075 (a 6.9e9
+# dense box) took 58 s and 20 GB RAM. Its dense box is limited to this (about 35 GB RAM at that rate).
+CPU_GRID_BUDGET = 12_000_000_000
 
 
 class VoxelGridTooBig(ValueError):
@@ -163,10 +174,15 @@ def mesh_size(*meshes):
     return np.max([p.max(axis=0) for p in pts], axis=0) - np.min([p.min(axis=0) for p in pts], axis=0)
 
 
-def check_voxel_grid(size, voxel: float, reach: float = 0.0, gpu: bool = False) -> int:
-    """Raise VoxelGridTooBig if a voxel call on a box this size would be over VOXEL_BUDGET or (gpu) over GPU_SHARE of
-    the free GPU memory; else the grid's voxel count. Called before every meshlib voxel call Quick Infill makes:
-    nothing oversized reaches meshlib (it crashes Blender instead of raising)."""
+def _too_big_fix(voxel):
+    return ("Work it in smaller parts" if voxel >= OFFSET_PRESETS['LARGE']["voxel"] - 1e-9 else
+            "Use a coarser preset (Coarse, Large) or Auto Detail")
+
+
+def check_voxel_grid(size, voxel: float, reach: float = 0.0, gpu: bool = False, budget: int = VOXEL_BUDGET) -> int:
+    """Raise VoxelGridTooBig if a voxel call on a box this size would be over budget (VOXEL_BUDGET: the dense GPU
+    offsets) or (gpu) over GPU_SHARE of the free GPU memory; else the grid's voxel count. Called before every meshlib
+    voxel call Quick Infill makes: nothing oversized reaches meshlib (it crashes Blender instead of raising)."""
     voxel = float(voxel)
     if not voxel > 0.0:
         raise VoxelGridTooBig("voxel size %r: must be above 0" % voxel)
@@ -175,10 +191,9 @@ def check_voxel_grid(size, voxel: float, reach: float = 0.0, gpu: bool = False) 
     s = np.asarray(size, dtype=np.float64)          # (the mesh's units: mm, Blender units x 10)
     what = "%.4g x %.4g x %.4g mm at voxel %.4g%s is a %d x %d x %d grid (%.1e voxels)" % (
         s[0], s[1], s[2], voxel, (" and offset %.3g" % reach) if reach else "", dims[0], dims[1], dims[2], n)
-    if n > VOXEL_BUDGET:
-        fix = ("Work it in smaller parts" if voxel >= OFFSET_PRESETS['LARGE']["voxel"] - 1e-9 else
-               "Use a coarser preset (Coarse, Large) or Auto Detail")
-        raise VoxelGridTooBig("too big for this voxel size: %s, over the limit of %.1e. %s" % (what, VOXEL_BUDGET, fix))
+    if n > budget:
+        raise VoxelGridTooBig("too big for this voxel size: %s, over the limit of %.1e. %s"
+                              % (what, budget, _too_big_fix(voxel)))
     if gpu:
         try:
             free = float(get_meshlib()[1].getCudaAvailableMemory())
@@ -187,6 +202,22 @@ def check_voxel_grid(size, voxel: float, reach: float = 0.0, gpu: bool = False) 
         if free and n * GPU_BYTES_PER_VOXEL > GPU_SHARE * free:
             raise VoxelGridTooBig("not enough free GPU memory: %s needs about %.1f GB, %.1f GB free. Close what uses "
                                   "the GPU or use a coarser preset" % (what, n * GPU_BYTES_PER_VOXEL / 1e9, free / 1e9))
+    return n
+
+
+def check_voxel_band(meshes, voxel: float) -> int:
+    """check_voxel_grid for the voxel booleans (sparse OpenVDB level sets, see BAND_BUDGET): raise VoxelGridTooBig if
+    the band round these meshes' surfaces (area / voxel^2 x BAND_VOXELS) is over BAND_BUDGET; else its voxel count."""
+    voxel = float(voxel)
+    if not voxel > 0.0:
+        raise VoxelGridTooBig("voxel size %r: must be above 0" % voxel)
+    area = sum(float(m.area()) for m in meshes if m is not None)
+    n = int(area / (voxel * voxel) * BAND_VOXELS)
+    if n > BAND_BUDGET:
+        s = mesh_size(*meshes)
+        raise VoxelGridTooBig("too big for this voxel size: %.4g x %.4g x %.4g mm with %.4g mm2 of surface at voxel "
+                              "%.4g is %.1e voxels round the surface, over the limit of %.1e. %s"
+                              % (s[0], s[1], s[2], area, voxel, n, BAND_BUDGET, _too_big_fix(voxel)))
     return n
 
 
